@@ -10,7 +10,8 @@ Ce înțelege:
   octavei (secundă și terță: cea mai apropiată; cvartă și cvintă: aceeași octavă; de la sextă: cu semn);
 - pauzele, legato de prelungire (4 14), legato de expresie (14, se sare), trioletul (23),
   repetiția unei bucăți de măsură (2356), bara finală (126 13), repetițiile (126 2356 / 126 23);
-- acordurile prin intervale (secundă 34 ... octavă 36);
+- acordurile prin intervale (secundă 34 ... octavă 36), cu legătura pe tot acordul (46 14) sau pe o notă (4 14);
+- două voci la aceeași mână (126 345 între ele), accentele și celelalte semne dinaintea notei (se sar), digitația;
 - mâna dreaptă și mâna stângă la pian (46 345 / 456 345), în format bară pe bară.
 Duratele care în Braille au aceeași formă (optime/128-ime, șaisprezecime/notă întreagă, gruparea șaisprezecimilor)
 se aleg așa încât măsura să aibă exact timpii ei. Măsurile care tot nu se potrivesc se marchează „de verificat”.
@@ -18,7 +19,7 @@ se aleg așa încât măsura să aibă exact timpii ei. Măsurile care tot nu se
 import itertools
 import re
 
-from music21 import bar, chord, clef, duration, key, meter, metadata, note, pitch, stream, tie, layout
+from music21 import articulations, bar, chord, clef, duration, key, meter, metadata, note, pitch, stream, tie, layout
 
 PASI = 'CDEFGAB'
 # litera notei -> (treapta 0..6, forma): forma 8 = optime/128-ime, 4 = pătrime/64-ime, 2 = doime/32-ime, 1 = întreagă/16-ime
@@ -35,6 +36,7 @@ PAUZE = {'X': 8, 'V': 4, 'U': 2, 'M': 1}
 OCTAVE = {'@': 1, '^': 2, '_': 3, '"': 4, '.': 5, ';': 6, ',': 7}
 ALT = {'%': 1, '<': -1, '*': 0}
 INTERVALE = {'/': 2, '+': 3, '#': 4, '9': 5, '0': 6, '3': 7, '-': 8}
+DEGETE = {'A': 1, 'B': 2, 'L': 3, '1': 4, 'K': 5}
 # valorile mari și mici ale fiecărei forme, în pătrimi
 MARE = {8: 0.5, 4: 1.0, 2: 2.0, 1: 4.0}
 MIC = {8: 1 / 32, 4: 1 / 16, 2: 1 / 8, 1: 0.25}
@@ -54,6 +56,8 @@ class Element:
         self.alter = alter
         self.puncte = puncte
         self.intervale = []           # acord: [(interval, octava sau None, alter)]
+        self.degete = {}              # digitația: 0 = nota scrisă, 1.. = intervalele, în ordine
+        self.legate = set()           # acord legat doar pe unele note: 0 = nota scrisă, 1.. = intervalele
         self.legat = False            # legato de prelungire spre următoarea
         self.triolet = False
         self.mare = None              # alegerea duratei (None = încă nu)
@@ -64,6 +68,7 @@ class Masura:
     def __init__(self, numar):
         self.numar = numar
         self.elemente = []
+        self.voci = []                # celelalte voci ale aceleiași mâini (tot Masura)
         self.repetitie_inceput = False
         self.repetitie_sfarsit = False
         self.finala = False
@@ -85,6 +90,7 @@ def _numar_sus(t):
 
 def _antet(linie):
     """„%#C4” -> (armura, '3/4'); None dacă nu e rândul de armură și măsură."""
+    linie = re.sub(r'^\s*\S.*\s(?=\S+$)', '', linie)      # tempoul scris înaintea armurii
     m = re.fullmatch(r'\s*([%<]*)(?:#([A-J]))?([%<]?)\s*#([A-J]+)([0-9]+)\s*', linie)
     if m:
         alt = m.group(1) + m.group(3)
@@ -111,7 +117,8 @@ def citeste_text(text):
     piese = []
     p = None
     rand_continuat = ''
-    for linie in text.split('\n'):
+    linii = text.split('\n')
+    for nr_linie, linie in enumerate(linii):
         l = linie.rstrip()
         if not l.strip() or l.strip() == '\f':
             continue
@@ -123,6 +130,12 @@ def citeste_text(text):
             if _antet(l) is None:
                 p = Piesa(_titlu(l))
                 piese.append(p)
+                continue
+        if p is not None and not any(p.maini.values()) and l.startswith(' ') and _antet(l) is None and '.>' not in l:
+            # al doilea rând de titlu (de ex. compozitorul), dacă armura și măsura vin imediat după el
+            urmeaza = [x for x in linii[nr_linie + 1:nr_linie + 5] if x.strip()][:2]
+            if any(_antet(x) is not None for x in urmeaza):
+                p.titlu += ' ' + _titlu(l)
                 continue
         a = _antet(l)
         if a is not None:
@@ -165,8 +178,8 @@ def _citeste_rand(p, rand):
         urm = {}
         mana = getattr(p, 'mana', 'dreapta')     # rând continuat: aceeași mână ca rândul de deasupra
     # cuvintele (tempo, nuanțe): semnul de cuvânt 345, literele, punctul 3 — nu sunt note
-    rand = re.sub(r"'?>(?=[A-Z])[A-Z]+'?", ' ', rand.replace('.>', '\x01').replace('_>', '\x02'))
-    rand = rand.replace('\x01', ' .>').replace('\x02', ' _>')
+    rand = re.sub(r"'?>(?=[A-Z])[A-Z]+'?", '', rand.replace('<>', '\x03').replace('.>', '\x01').replace('_>', '\x02'))
+    rand = rand.replace('\x01', ' .>').replace('\x02', ' _>').replace('\x03', '<>')
     for b in rand.split():
         if b.startswith('.>'):
             mana, b, p.pian = 'dreapta', b[2:], True
@@ -183,7 +196,15 @@ def _citeste_rand(p, rand):
             nr = (lista[-1].numar + 1) if lista else 1
         urm[mana] = nr + 1
         msr = Masura(nr)
-        _citeste_masura(b, msr)
+        for k, voce in enumerate(b.split('<>')):              # 126 345: a doua voce a aceleiași mâini
+            unde = msr if k == 0 else Masura(nr)
+            _citeste_masura(voce, unde)
+            if k:
+                msr.voci.append(unde)
+                msr.finala = msr.finala or unde.finala
+                msr.repetitie_inceput = msr.repetitie_inceput or unde.repetitie_inceput
+                msr.repetitie_sfarsit = msr.repetitie_sfarsit or unde.repetitie_sfarsit
+                msr.de_verificat.extend(unde.de_verificat)
         lista.append(msr)
 
 
@@ -206,10 +227,28 @@ def _citeste_masura(t, msr):
             msr.repetitie_sfarsit = True
             i += 2
             continue
+        ultimul = msr.elemente[-1] if msr.elemente and isinstance(msr.elemente[-1], Element) else None
         if rest.startswith('@C'):
-            if msr.elemente:
-                msr.elemente[-1].legat = True
+            if ultimul is not None:
+                ultimul.legat = True
+                ultimul.legate.add(len(ultimul.intervale))
             i += 2
+            continue
+        if rest.startswith('.C'):          # tot acordul legat
+            if ultimul is not None:
+                ultimul.legat = True
+                ultimul.legate = set(range(len(ultimul.intervale) + 1))
+            i += 2
+            continue
+        if rest.startswith(('.8', '_8', ',8')):      # accent, tenuto, staccatissimo: nu schimbă sunetul
+            i += 2
+            continue
+        if c == '8' or (c == "'" and ultimul is None):      # staccato; punctul 3 de după semnul mâinii sau un cuvânt
+            i += 1
+            continue
+        if c in DEGETE and ultimul is not None and ultimul.tip == 'nota':
+            ultimul.degete[len(ultimul.intervale)] = DEGETE[c]
+            i += 1
             continue
         if c == '7':                       # repetă bătaia de dinainte (o bucată de măsură)
             msr.elemente.append('repeta')
@@ -419,6 +458,39 @@ def _acord(baza, intervale, mana, inalt, alterate):
     return note_
 
 
+def _nota(e, inalt, alterate, mana, legat_urm, voce):
+    """Elementul citit -> notă, acord sau pauză music21, cu legăturile de durată și digitația lui."""
+    d = duration.Duration(_valoare(e, e.mare))
+    if e.tip == 'pauza':
+        n = note.Rest()
+        n.duration = d
+        legat_urm.pop(voce, None)
+        return n
+    baza = inalt.pune(e, alterate)
+    inaltimi = _acord(baza, e.intervale, mana, inalt, alterate) if e.intervale else [baza]
+    dinainte = legat_urm.pop(voce, set())
+    note_ = []
+    for i, x in enumerate(inaltimi):
+        y = note.Note(x)
+        vine, pleaca = x.midi in dinainte, i in e.legate
+        if vine or pleaca:
+            y.tie = tie.Tie('continue' if vine and pleaca else 'start' if pleaca else 'stop')
+        note_.append(y)
+    if e.legate:
+        legat_urm[voce] = {inaltimi[i].midi for i in e.legate if i < len(inaltimi)}
+    if len(note_) == 1:
+        n = note_[0]
+        if 0 in e.degete:
+            n.articulations.append(articulations.Fingering(e.degete[0]))
+    else:
+        ordine = sorted(range(len(note_)), key=lambda i: note_[i].pitch)
+        n = chord.Chord([note_[i] for i in ordine])
+        if len(e.degete) == len(note_):
+            n.articulations = [articulations.Fingering(e.degete[i]) for i in ordine]
+    n.duration = d
+    return n
+
+
 def scor(p: Piesa):
     """Piesa citită -> (partitură music21, {număr măsură: [motive]})."""
     sc = stream.Score()
@@ -442,40 +514,32 @@ def scor(p: Piesa):
     for mana, oct0 in maini:
         parte = stream.PartStaff() if p.pian else stream.Part()
         inalt = _Inaltimi(p.armura, oct0)
-        legat_urm = False
+        legat_urm = {}                     # vocea -> înălțimile ținute din nota dinainte
         for k, msr in enumerate(p.maini[mana]):
             m = stream.Measure(number=msr.numar)
             if k == 0:
                 m.insert(0, clef.TrebleClef() if mana == 'dreapta' else clef.BassClef())
                 m.insert(0, key.KeySignature(p.armura))
                 m.insert(0, meter.TimeSignature(p.masura))
-            ok = rezolva_durate(msr, plina, bata)
             motive = list(msr.de_verificat)
-            prima = k == 0
-            el = _desface_repetitii(msr.elemente, bata)
-            total = sum(_valoare(e, e.mare) for e in el)
-            ultima = k == len(p.maini[mana]) - 1
-            if not ok and not ((prima or ultima) and total < plina):
-                motive.append(f'are {total:g} pătrimi în loc de {plina:g}')
+            prima, ultima = k == 0, k == len(p.maini[mana]) - 1
             alterate = {}
-            for e in el:
-                d = duration.Duration(_valoare(e, e.mare))
-                if e.tip == 'pauza':
-                    n = note.Rest()
-                    n.duration = d
-                else:
-                    baza = inalt.pune(e, alterate)
-                    if e.intervale:
-                        n = chord.Chord(_acord(baza, e.intervale, mana, inalt, alterate))
-                    else:
-                        n = note.Note(baza)
-                    n.duration = d
-                    if legat_urm:
-                        n.tie = tie.Tie('stop')
-                    if e.legat:
-                        n.tie = tie.Tie('continue' if legat_urm else 'start')
-                    legat_urm = e.legat
-                m.append(n)
+            total = 0.0
+            voci = [msr] + msr.voci
+            for nv, vc in enumerate(voci):
+                ok = rezolva_durate(vc, plina, bata)
+                el = _desface_repetitii(vc.elemente, bata)
+                suma = sum(_valoare(e, e.mare) for e in el)
+                total = max(total, suma)
+                if not ok and not ((prima or ultima) and suma < plina):
+                    motive.append(f'are {suma:g} pătrimi în loc de {plina:g}')
+                unde = stream.Voice(id=str(nv + 1)) if len(voci) > 1 else m
+                for e in el:
+                    unde.append(_nota(e, inalt, alterate, mana, legat_urm, nv))
+                if unde is not m:
+                    m.insert(0, unde)
+            for nv in [x for x in legat_urm if x >= len(voci)]:
+                del legat_urm[nv]
             if prima and total < plina - 1e-6:
                 m.paddingLeft = plina - total
             if msr.repetitie_inceput:

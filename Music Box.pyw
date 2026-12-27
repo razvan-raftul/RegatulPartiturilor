@@ -4069,6 +4069,38 @@ class Picurare(wx.FileDropTarget):
         return True
 
 
+def _proba_doua_voci():
+    """O partitură mică pentru proba automată: două voci la mâna dreaptă, cu nuanță și bară finală, acorduri legate."""
+    from music21 import articulations, bar, chord, clef, dynamics, meter, note, stream, tie
+    sc = stream.Score()
+    md, ms = stream.PartStaff(), stream.PartStaff()
+    for nr in (1, 2):
+        m = stream.Measure(number=nr)
+        v1, v2 = stream.Voice(id='1'), stream.Voice(id='2')
+        for x in ('B5', 'A5'):
+            v1.append(note.Note(x, quarterLength=1))
+        v2.append(note.Note('E5', quarterLength=2))
+        s = stream.Measure(number=nr)
+        a = chord.Chord(['G3', 'C4'], quarterLength=2)
+        a.articulations = [articulations.Accent(), articulations.Fingering(5), articulations.Fingering(2)]
+        for n in a.notes:
+            n.tie = tie.Tie('start' if nr == 1 else 'stop')
+        if nr == 1:
+            for x, cheie in ((m, clef.TrebleClef()), (s, clef.BassClef())):
+                x.append([cheie, meter.TimeSignature('2/4')])
+        m.insert(0, v1)
+        m.insert(0, v2)
+        m.insert(0, dynamics.Dynamic('mf'))
+        s.append(a)
+        if nr == 2:
+            m.rightBarline, s.rightBarline = bar.Barline('final'), bar.Barline('final')
+        md.append(m)
+        ms.append(s)
+    sc.insert(0, md)
+    sc.insert(0, ms)
+    return sc
+
+
 def autotest(fisier, iesire):
     """Probă fără fereastră vizibilă, folosită la compilarea pe GitHub: partitură, cuvinte, Braille, fereastră."""
     rez = []
@@ -4234,6 +4266,18 @@ def autotest(fisier, iesire):
         # regulile de braille din manual: titlu fără etichete englezești, bara finală
         tb = braille.la_brf(braille.din_scor(P.scor))
         rez.append('BRAILLE REGULI bara finala=' + str(tb.rstrip().endswith('<K')) + ' fara Composer=' + str('COMPOSER' not in tb))
+        # două voci la aceeași mână, cu nuanță și bară finală; acorduri legate, cu accent și digitație: nimic pierdut
+        try:
+            from nucleu import din_braille as _db
+            _abc = _proba_doua_voci()
+            _t2 = braille.la_brf(braille.din_scor(_abc))
+            with open(_tb, 'w', encoding='ascii', errors='replace', newline='') as _fh:
+                _fh.write(_t2)
+            _r2 = _db.din_fisier(_tb)[0]
+            _n1, _n2 = [sum(len(n.pitches) for n in x.recurse().notes) for x in (_abc, _r2[1])]
+            rez.append(f'BRAILLE DOUA VOCI note {_n2} din {_n1}, de verificat {len(_r2[2])}, acord legat {".C" in _t2}, accent {".8" in _t2}')
+        except Exception as ex:
+            rez.append(f'BRAILLE DOUA VOCI eroare: {ex!r}')
         rez.append('COMPONENTE homr=' + str(recunoastere.gaseste_homr()) + ' audiveris=' + str(recunoastere.gaseste_audiveris())
                    + ' musescore=' + str(recunoastere.gaseste_musescore()))
         f.Destroy()

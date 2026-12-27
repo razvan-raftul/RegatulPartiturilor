@@ -13,8 +13,8 @@ import copy
 import re
 import unicodedata
 
-from music21 import bar, metadata, spanner, stream
-from music21.braille import basic, segment, text, translate
+from music21 import articulations, bar, clef, metadata, spanner, stream
+from music21.braille import basic, lookup, segment, text, translate
 from .limba import _
 
 # Unicode Braille (U+2800 + puncte) -> ASCII Braille (tabelul nord-american, folosit de fișierele .brf)
@@ -121,6 +121,177 @@ basic.noteToBraille = _nota
 basic.restToBraille = _pauza
 
 
+# ---------- Acordurile: accente, digitație, legato și legături de durată ----------
+# music21 scria la un acord doar notele; accentul, degetele, coroana, legato-ul și legătura de durată se
+# pierdeau, deci un acord ținut părea cântat din nou (Ceaikovski, Dimineață de iarnă, măsura 5).
+# Ordinea semnelor: accent, nota scrisă, intervalele (fiecare cu degetul ei), legato, legătura.
+# Tot acordul legat: ⠨⠉; dacă sunt legate doar unele note, ⠈⠉ după fiecare notă legată.
+_original_acord = basic.chordToBraille
+_LEGAT, _LEGAT_ACORD, _LEGATO = '\u2808\u2809', '\u2828\u2809', '\u2809'
+_INTERVALE = set(lookup.intervals.values())
+
+
+def _degete_acord(acord):
+    """Degetul fiecărei note, după înălțime; {} dacă nu se știe sigur al cui e fiecare."""
+    degete = [a.fingerNumber for a in acord.articulations if isinstance(a, articulations.Fingering)]
+    if len(degete) != len(acord.notes):
+        return {}
+    return {id(n): d for n, d in zip(acord.notes, degete)}
+
+
+def _acord(music21Chord, descending=True, showOctave=True):
+    volta = _volta(music21Chord)
+    t = _original_acord(music21Chord, descending=descending, showOctave=showOctave or bool(volta))
+    if t == basic.symbols['basic_exception']:
+        return t
+    note_ = sorted(music21Chord.notes, key=lambda n: n.pitch, reverse=descending)
+    # textul se taie pe note: nota scrisă, apoi câte un interval cu alterația și octava lui
+    bucati, coada = [], t
+    for _k in range(len(note_) - 1):
+        i = len(coada) - 1
+        if coada[i] not in _INTERVALE:
+            return volta + t
+        i -= 1
+        while i > 0 and coada[i] in _INAINTE_DE_INTERVAL:
+            i -= 1
+        bucati.insert(0, coada[i + 1:])
+        coada = coada[:i + 1]
+    bucati.insert(0, coada)
+    degete = _degete_acord(music21Chord)
+    legate = [n.tie is not None and n.tie.type != 'stop' for n in note_]
+    if not any(legate) and music21Chord.tie is not None and music21Chord.tie.type != 'stop':
+        legate = [True] * len(note_)
+    out = [volta]
+    if getattr(music21Chord, 'beginLongBracketSlur', False):
+        out.append(basic.symbols['opening_bracket_slur'])
+    out.extend(basic.yieldBrailleArticulations(music21Chord))
+    for n, bucata, legata in zip(note_, bucati, legate):
+        out.append(bucata)
+        if id(n) in degete:
+            try:
+                out.append(basic.transcribeNoteFingering(str(degete[id(n)])))
+            except (basic.BrailleBasicException, KeyError):
+                pass
+        if legata and not all(legate):
+            out.append(_LEGAT)
+    basic.handleExpressions(music21Chord, out)
+    if getattr(music21Chord, 'shortSlur', False):
+        out.append(_LEGATO)
+    if getattr(music21Chord, 'endLongBracketSlur', False):
+        out.append(basic.symbols['closing_bracket_slur'])
+    if all(legate):
+        out.append(_LEGAT_ACORD)
+    return ''.join(out)
+
+
+_INAINTE_DE_INTERVAL = set('\u2829\u2823\u2821') | set(lookup.octaves.values())
+basic.chordToBraille = _acord
+
+
+# ---------- Legato pe două voci ----------
+# music21 punea semnul de legato pe toate notele dintre capete, deci și pe notele celeilalte voci.
+# Acum se numără doar notele din vocea în care e legato-ul.
+def _legato(parte, **_optiuni):
+    legaturi = list(parte.spannerBundle.getByClass(spanner.Slur))
+    if not legaturi:
+        return
+    note_ = []                                   # (nota, numărul măsurii în rând, vocea sau None)
+    locul = {}
+    for k, m in enumerate(parte.getElementsByClass(stream.Measure)):
+        voci = list(m.voices)
+        for v, unde in enumerate(voci or [m]):
+            for n in unde.notes:
+                locul[id(n)] = (k, v if voci else None)
+                note_.append((n, k, v if voci else None))
+    for leg in legaturi:
+        prima, ultima = leg.getFirst(), leg.getLast()
+        if prima is ultima or id(prima) not in locul or id(ultima) not in locul:
+            continue
+        (k1, v1), (k2, v2) = locul[id(prima)], locul[id(ultima)]
+        if k1 > k2:
+            prima, ultima, k1, v1, k2, v2 = ultima, prima, k2, v2, k1, v1
+        sir = [n for n, k, v in note_ if (k == k1 and v == v1) or (k == k2 and v == v2 and k2 != k1)
+               or (k1 < k < k2 and v in (None, v1 if v1 is not None else 0))
+               or n is ultima]
+        a, b = [i for i, n in enumerate(sir) if n is prima][0], [i for i, n in enumerate(sir) if n is ultima][0]
+        if a > b:
+            a, b = b, a
+        lungime = b - a + 1
+        if lungime <= segment.SEGMENT_MAXNOTESFORSHORTSLUR:
+            # unde e deja legătură de durată, legato-ul nu se mai scrie
+            if sir[a].tie is not None and sir[a].tie.type == 'start':
+                a += 1
+            if sir[b].tie is not None and sir[b].tie.type == 'stop':
+                b -= 1
+            for n in sir[a:b]:
+                n.shortSlur = True
+        else:
+            sir[a].beginLongBracketSlur = True
+            sir[b].endLongBracketSlur = True
+
+
+segment.prepareSlurredNotes = _legato
+
+
+# ---------- Măsurile pe două voci: nimic pe lângă voci ----------
+# Când o măsură pe două voci avea și altceva în ea (o nuanță, o cheie, bara finală), music21 făcea din ea
+# două grupuri la aceeași mână și îl păstra doar pe ultimul: măsura rămânea fără note (Ceaikovski, Dimineață
+# de iarnă, mâna dreaptă la măsurile 5, 13, 45 și 64). Acum nuanțele, textele și bara intră în voci.
+def _strange_in_voci(scor):
+    for m in scor.recurse().getElementsByClass(stream.Measure):
+        voci = list(m.voices)
+        if not voci:
+            continue
+        for el in list(m.elements):
+            if isinstance(el, bar.Barline):
+                continue
+            if 'Dynamic' in el.classes or 'TextExpression' in el.classes:
+                unde = el.getOffsetBySite(m)
+                m.remove(el)
+                voci[0].insert(unde, el)
+            elif isinstance(el, clef.Clef):
+                m.remove(el)                     # în Braille nu se scriu cheile; mâna hotărăște acordurile
+        stanga, dreapta = m.leftBarline, m.rightBarline
+        if stanga is not None and stanga.type != 'regular':
+            m.leftBarline = None
+            stanga = copy.copy(stanga)
+            voci[0].insert(0, stanga)
+            stanga.classSortOrder = -10
+        if dreapta is not None and dreapta.type != 'regular':
+            m.rightBarline = None
+            voci[-1].insert(m.duration.quarterLength, copy.copy(dreapta))
+
+
+# ---------- Toate grupurile unei măsuri ajung pe hârtie ----------
+# music21 împerechea mâinile grup cu grup și pierdea un grup când aceeași mână avea două la rând.
+def _perechi(self):
+    masuri = {}
+    for cheie in sorted(self.keys(), key=lambda c: (c.measure, c.ordinal, c.affinity)):
+        maini = masuri.setdefault(cheie.measure, ([], []))
+        maini[0 if cheie.hand == 'right' else 1].append(cheie)
+    for nr in sorted(masuri):
+        dreapta, stanga = masuri[nr]
+        antet = segment.Affinity.INACCORD
+        sus = [c for c in dreapta if c.affinity < antet]
+        jos = [c for c in stanga if c.affinity < antet]
+        for c in sus:
+            if c.affinity == segment.Affinity.MMARK and not any(x.affinity == c.affinity for x in jos):
+                continue                         # cifra metronomului nu s-a scris niciodată la pian; rămâne așa
+            pereche = next((x for x in jos if x.affinity == c.affinity), None)
+            if pereche is not None:
+                jos.remove(pereche)
+            yield (c, pereche)
+        for c in jos:
+            yield (c, None)
+        md = [c for c in dreapta if c.affinity >= antet]
+        ms = [c for c in stanga if c.affinity >= antet]
+        for k in range(max(len(md), len(ms))):
+            yield (md[k] if k < len(md) else None, ms[k] if k < len(ms) else None)
+
+
+segment.BrailleGrandSegment.yieldCombinedGroupingKeys = _perechi
+
+
 def _marcheaza_voltele(scor):
     for paranteza in scor.recurse().getElementsByClass(spanner.RepeatBracket):
         masuri = paranteza.getSpannedElements()
@@ -171,11 +342,11 @@ def _adauga_masura(self, numar_braille, gr, gl):
         self.rightHandLine.append(text.symbols['rh_keyboard'], addSpace=True)
         self.leftHandLine.append(text.symbols['lh_keyboard'], addSpace=True)
         if gr:
-            for punct in basic.yieldDots(gr[0]):
+            for punct in list(basic.yieldDots(gr[0]))[:1]:      # un singur punct 3 după semnul mâinii
                 self.rightHandLine.append(punct, addSpace=False)
             self.rightHandLine.append(gr, addSpace=False)
         if gl:
-            for punct in basic.yieldDots(gl[0]):
+            for punct in list(basic.yieldDots(gl[0]))[:1]:      # un singur punct 3 după semnul mâinii
                 self.leftHandLine.append(punct, addSpace=False)
             self.leftHandLine.append(gl, addSpace=False)
     else:
@@ -346,6 +517,7 @@ def din_scor(scor: stream.Score, latime: int = 40, final: bool = True) -> str:
         scor.remove(md)
     _cu_bara_finala(scor, final)
     _marcheaza_voltele(scor)
+    _strange_in_voci(scor)
     parti = list(scor.parts)
     obiect = parti[0] if len(parti) == 1 else scor
     try:
