@@ -1,9 +1,14 @@
 """Descrierea partiturii în cuvinte, în română, măsură cu măsură și mână cu mână.
 
-Exemplu: „Măsura 3. Mâna dreaptă: mi 5 optime, sol 5 optime, do 6 pătrime.
-Mâna stângă:
+Fiecare lucru stă pe rândul lui (cerut de Răzvan, 30 dec. 2026); virgula arată unde se termină nota sau acordul:
 acord
-do 3, mi 3, sol 3, doime.”
+sol 4
+do diez 5
+pătrime
+(degetele 1, 4),
+mi 5
+optime.
+Doar la scrierea scurtă totul rămâne pe un rând.
 Cu un singur portativ ales, nu se mai spune a cui mână e.
 """
 from dataclasses import dataclass, field
@@ -159,8 +164,8 @@ def descrie_element(el, opt: Optiuni, durata=None, legat=None) -> str:
         if opt.scurt:
             parti.append('[' + ' '.join(nn) + ']')
         else:
-            # „acord” pe rândul lui, notele pe rândul următor (cerut de Răzvan, mai ușor de urmărit)
-            parti.append(ACORD + '\n' + ', '.join(nn) + (',' if opt.ritm and not el.duration.isGrace else ''))
+            # „acord” pe rândul lui, apoi fiecare notă pe rândul ei (cerut de Răzvan, mai ușor de urmărit)
+            parti += [ACORD] + nn
     else:
         parti.append(nume_nota(el.pitch, opt))
     d = el.duration
@@ -191,9 +196,10 @@ def descrie_element(el, opt: Optiuni, durata=None, legat=None) -> str:
         dg = text_digitatie(el)
         if dg:
             extra.append(dg)
-    s = ' '.join(parti)
+    sep = ' ' if opt.scurt else '\n'
+    s = sep.join(parti)
     if extra:
-        s += ' (' + ', '.join(extra) + ')'
+        s += sep + '(' + ', '.join(extra) + ')'
     silabe = [ly for ly in getattr(el, 'lyrics', []) if ly.text]
     if silabe:                      # versurile: silaba de sub notă, cu cratimă unde cuvântul continuă
         ly = silabe[0]
@@ -202,8 +208,15 @@ def descrie_element(el, opt: Optiuni, durata=None, legat=None) -> str:
             t += '-'
         if ly.syllabic in ('middle', 'end'):
             t = '-' + t
-        s += ' „' + t + '”'
+        s += sep + '„' + t + '”'
     return s
+
+
+def _inaintea(ce, text, opt: Optiuni) -> str:
+    """„se ține din măsura trecută:”, „peste el”... pus înaintea notei, pe rândul lui (la scrierea scurtă, pe același rând)."""
+    if not ce or opt.scurt:
+        return ce + text
+    return ce.rstrip() + '\n' + text
 
 
 def nume_tonalitate(k) -> str:
@@ -284,8 +297,7 @@ def _legate_partial(el, opt, prima: bool, ultima: bool):
 
 
 def descrie_voce(elemente, opt: Optiuni, dinamici) -> str:
-    """Notele una după alta, despărțite prin virgulă. Fiecare acord stă pe rândurile lui:
-    „acord” pe un rând, notele lui pe rândul următor; notele simple de după el continuă pe rând nou."""
+    """Notele una după alta, fiecare pe rândurile ei, cu virgulă după fiecare notă sau acord."""
     bucati = []
     i = 0
     while i < len(elemente):
@@ -309,14 +321,14 @@ def descrie_voce(elemente, opt: Optiuni, dinamici) -> str:
             legat = _('ținut') if sfarsit else _('ținut și în măsura următoare')
             text = descrie_element(el, opt, durata=total, legat=legat)
             if tip == 'continue' and i == 0:
-                text = _('se ține din măsura trecută: ') + text
+                text = _inaintea(_('se ține din măsura trecută: '), text, opt)
             bucati.append(text)
             i = j
             continue
         dupa, inainte = _legate_partial(el, opt, i == 0, i == len(elemente) - 1)
-        text = inainte + descrie_element(el, opt, legat=dupa)
+        text = _inaintea(inainte, descrie_element(el, opt, legat=dupa), opt)
         if tip == 'stop' and i == 0:
-            text = _('se ține din măsura trecută: ') + text
+            text = _inaintea(_('se ține din măsura trecută: '), text, opt)
         bucati.append(text)
         i += 1
     for _x, txt in dinamici:
@@ -327,19 +339,7 @@ def descrie_voce(elemente, opt: Optiuni, dinamici) -> str:
 def _aranjeaza(bucati, opt: Optiuni) -> str:
     if opt.scurt:
         return ' '.join(bucati)
-    linii = []
-    rand = []
-    for b in bucati:
-        if b.startswith((ACORD + '\n', IMPREUNA + '\n')):
-            if rand:
-                linii.append(', '.join(rand))
-                rand = []
-            linii.append(b)
-        else:
-            rand.append(b)
-    if rand:
-        linii.append(', '.join(rand))
-    return ',\n'.join(linii).replace(ACORD + ',\n', ACORD + '\n').replace(IMPREUNA + ',\n', IMPREUNA + '\n')
+    return ',\n'.join(bucati)
 
 
 def _lanturi(elemente, opt=None):
@@ -408,15 +408,15 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
             text = descrie_element(ac, opt, durata=grup[0][2], legat=grup[0][3])
         else:
             # încep împreună, dar țin diferit: fiecare cu durata lui
-            text = IMPREUNA + '\n' + ', '.join(descrie_element(e[1], opt, durata=e[2], legat=e[3]) for e in grup)
+            text = IMPREUNA + '\n' + (', ' if opt.scurt else ',\n').join(descrie_element(e[1], opt, durata=e[2], legat=e[3]) for e in grup)
         inainte = ''.join(e[5] for e in grup)
         if trecut:
-            text = _('se ține din măsura trecută: ') + text
+            text = _inaintea(_('se ține din măsura trecută: '), text, opt)
         elif inainte:
-            text = inainte + text
+            text = _inaintea(inainte, text, opt)
         elif off < sfarsit - 1e-6 and not opt.scurt:
             # începe cât încă ține nota de dinainte
-            text = _('peste el ') + text
+            text = _inaintea(_('peste el '), text, opt)
         bucati.append(text)
         sfarsit = max(sfarsit, max(e[0] + float(e[2]) for e in grup))
     lungime = float(m.barDuration.quarterLength) if m.barDuration else sfarsit
@@ -451,7 +451,8 @@ def descrie_masura_portativ(m, opt: Optiuni) -> str:
             parti.append((i, descrie_voce(el, opt, dinamici if i == 1 else [])))
         # fiecare voce pe rândul ei; la două voci: vocea de sus și vocea de jos
         nume = {1: _('vocea de sus'), 2: _('vocea de jos')} if len(parti) == 2 else {}
-        return ';\n'.join(f'{nume.get(k, _("vocea {0}", k))}: {t}' for k, t in parti)
+        sep = ' ' if opt.scurt else '\n'
+        return ';\n'.join(f'{nume.get(k, _("vocea {0}", k))}:{sep}{t}' for k, t in parti)
     if voci and len([v for v in voci if v.notes]) > 1:
         return descrie_o_voce(m, opt, dinamici)
     el = list(m.recurse().notesAndRests)
