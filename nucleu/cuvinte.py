@@ -1,13 +1,13 @@
 """Descrierea partiturii în cuvinte, în română, măsură cu măsură și mână cu mână.
 
-Fiecare lucru stă pe rândul lui (cerut de Răzvan, 30 dec. 2026); virgula arată unde se termină nota sau acordul:
+La acorduri, fiecare lucru stă pe rândul lui; nota simplă stă toată pe un rând (cerut de Răzvan, 30 dec. 2026):
 acord
 sol 4
 do diez 5
 pătrime
 (degetele 1, 4),
-mi 5
-optime.
+mi 5 optime (degetul 3),
+sol 5 optime.
 Doar la scrierea scurtă totul rămâne pe un rând.
 Cu un singur portativ ales, nu se mai spune a cui mână e.
 """
@@ -196,7 +196,8 @@ def descrie_element(el, opt: Optiuni, durata=None, legat=None) -> str:
         dg = text_digitatie(el)
         if dg:
             extra.append(dg)
-    sep = ' ' if opt.scurt else '\n'
+    # acordul: fiecare lucru pe rândul lui; nota simplă: tot pe un rând, „mi 5 optime (degetul 3)” (cerut de Răzvan)
+    sep = '\n' if isinstance(el, chord.Chord) and not opt.scurt else ' '
     s = sep.join(parti)
     if extra:
         s += sep + '(' + ', '.join(extra) + ')'
