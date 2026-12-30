@@ -804,6 +804,6 @@ T = {
     'S, în Partituri, la În cuvinte și Braille: spune ce măsuri și ce portative sunt selectate, fără să schimbe nimic.': {'en': 'S, in Scores, under In words and Braille: says which measures and staves are selected, without changing anything.', 'fr': 'S, dans Partitions, sous En mots et Braille : dit quelles mesures et portées sont sélectionnées, sans rien changer.', 'de': 'S, in Partituren, bei In Worten und Braille: sagt, welche Takte und Notensysteme ausgewählt sind, ohne etwas zu ändern.', 'es': 'S, en Partituras, en En palabras y Braille: dice qué compases y pentagramas están seleccionados, sin cambiar nada.', 'it': 'S, in Partiture, in In parole e Braille: dice quali battute e pentagrammi sono selezionati, senza cambiare nulla.'},
     'apeși deodată:': {'en': 'press together:', 'fr': 'joue en même temps :', 'de': 'gleichzeitig anschlagen:', 'es': 'pulsa a la vez:', 'it': 'premi insieme:'},
     'menții {0}:': {'en': 'while holding {0}:', 'fr': 'en tenant {0} :', 'de': 'während du {0} hältst:', 'es': 'mientras mantienes {0}:', 'it': 'tenendo {0}:'},
-    'până aici menții {0}': {'en': '{0} was held up to here', 'fr': "{0} tenu jusqu'ici", 'de': '{0} bis hier gehalten', 'es': '{0} mantenido hasta aquí', 'it': '{0} tenuto fino a qui'},
+    'ridici {0}': {'en': 'release {0}', 'fr': 'relâche {0}', 'de': '{0} loslassen', 'es': 'suelta {0}', 'it': 'rilascia {0}'},
     ' și ': {'en': ' and ', 'fr': ' et ', 'de': ' und ', 'es': ' y ', 'it': ' e '},
 }

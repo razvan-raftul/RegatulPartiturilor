@@ -377,7 +377,7 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
     menții mi 5:
     la 5 șaisprezecime,
     la 5 optime,
-    până aici menții mi 5,
+    ridici mi 5,
     pauză de optime
     Pauza se spune doar când nu sună nimic."""
     voci = list(m.voices) or [m]
@@ -414,7 +414,7 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
         vechi, anuntate = anuntate, acum
         if acum:
             return _('menții {0}:', nume(acum)) + sep
-        bucati.append(_('până aici menții {0}', nume(vechi)))
+        bucati.append(_('ridici {0}', nume(vechi)))
         return ''
 
     def spune(grup, off, urmatorul):
