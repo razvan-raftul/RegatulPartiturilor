@@ -621,7 +621,7 @@ T = {
     'măsura {0}': {'en': 'measure {0}', 'fr': 'la mesure {0}', 'de': 'Takt {0}', 'es': 'el compás {0}', 'it': 'la battuta {0}'},
     'măsurile {0}-{1}': {'en': 'measures {0}-{1}', 'fr': 'les mesures {0}-{1}', 'de': 'Takte {0}-{1}', 'es': 'los compases {0}-{1}', 'it': 'le battute {0}-{1}'},
     'niciuna': {'en': 'none', 'fr': 'aucune', 'de': 'keiner', 'es': 'ninguna', 'it': 'nessuna'},
-    'nota tremură cât ții tasta.': {'en': 'the note trembles while you hold the key.', 'fr': 'la note tremble tant que vous tenez la touche.', 'de': 'der Ton bebt, solange du die Taste hältst.', 'es': 'la nota tiembla mientras mantienes la tecla.', 'it': 'la nota trema finché tieni il tasto.'},
+    'nota tremură menții tasta.': {'en': 'the note trembles while you hold the key.', 'fr': 'la note tremble tant que vous tenez la touche.', 'de': 'der Ton bebt, solange du die Taste hältst.', 'es': 'la nota tiembla mientras mantienes la tecla.', 'it': 'la nota trema finché tieni il tasto.'},
     'nota {0} {1}.': {'en': 'the note {0} {1}.', 'fr': 'la note {0} {1}.', 'de': 'der Ton {0} {1}.', 'es': 'la nota {0} {1}.', 'it': 'la nota {0} {1}.'},
     'note întregi': {'en': 'whole notes', 'fr': 'rondes', 'de': 'Ganze', 'es': 'redondas', 'it': 'semibrevi'},
     'notele nu umplu corect măsura (': {'en': 'the notes do not fill the measure correctly (', 'fr': 'les notes ne remplissent pas correctement la mesure (', 'de': 'die Noten füllen den Takt nicht richtig (', 'es': 'las notas no completan bien el compás (', 'it': 'le note non riempiono correttamente la battuta ('},
@@ -803,7 +803,7 @@ T = {
     'Măsurile {0} până la {1}': {'en': 'Measures {0} to {1}', 'fr': 'Mesures {0} à {1}', 'de': 'Takte {0} bis {1}', 'es': 'Compases {0} a {1}', 'it': 'Battute da {0} a {1}'},
     'S, în Partituri, la În cuvinte și Braille: spune ce măsuri și ce portative sunt selectate, fără să schimbe nimic.': {'en': 'S, in Scores, under In words and Braille: says which measures and staves are selected, without changing anything.', 'fr': 'S, dans Partitions, sous En mots et Braille : dit quelles mesures et portées sont sélectionnées, sans rien changer.', 'de': 'S, in Partituren, bei In Worten und Braille: sagt, welche Takte und Notensysteme ausgewählt sind, ohne etwas zu ändern.', 'es': 'S, en Partituras, en En palabras y Braille: dice qué compases y pentagramas están seleccionados, sin cambiar nada.', 'it': 'S, in Partiture, in In parole e Braille: dice quali battute e pentagrammi sono selezionati, senza cambiare nulla.'},
     'apeși deodată:': {'en': 'press together:', 'fr': 'joue en même temps :', 'de': 'gleichzeitig anschlagen:', 'es': 'pulsa a la vez:', 'it': 'premi insieme:'},
-    'cât ții {0}:': {'en': 'while holding {0}:', 'fr': 'en tenant {0} :', 'de': 'während du {0} hältst:', 'es': 'mientras mantienes {0}:', 'it': 'tenendo {0}:'},
-    'până aici ai ținut {0}': {'en': '{0} was held up to here', 'fr': "{0} tenu jusqu'ici", 'de': '{0} bis hier gehalten', 'es': '{0} mantenido hasta aquí', 'it': '{0} tenuto fino a qui'},
+    'menții {0}:': {'en': 'while holding {0}:', 'fr': 'en tenant {0} :', 'de': 'während du {0} hältst:', 'es': 'mientras mantienes {0}:', 'it': 'tenendo {0}:'},
+    'până aici menții {0}': {'en': '{0} was held up to here', 'fr': "{0} tenu jusqu'ici", 'de': '{0} bis hier gehalten', 'es': '{0} mantenido hasta aquí', 'it': '{0} tenuto fino a qui'},
     ' și ': {'en': ' and ', 'fr': ' et ', 'de': ' und ', 'es': ' y ', 'it': ' e '},
 }

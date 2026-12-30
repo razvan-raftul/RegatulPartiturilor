@@ -374,10 +374,10 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
     apeși deodată:
     mi 5 pătrime cu punct (ținut),
     si bemol 5 optime cu punct,
-    cât ții mi 5:
+    menții mi 5:
     la 5 șaisprezecime,
     la 5 optime,
-    până aici ai ținut mi 5,
+    până aici menții mi 5,
     pauză de optime
     Pauza se spune doar când nu sună nimic."""
     voci = list(m.voices) or [m]
@@ -395,7 +395,7 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
     sfarsit = 0.0
     sep = ' ' if opt.scurt else '\n'
     cantate = []            # tot ce s-a spus până acum, ca să știm ce e încă apăsat
-    anuntate = []           # ce s-a spus ultima dată la „cât ții ...”
+    anuntate = []           # ce s-a spus ultima dată la „menții ...”
 
     def capat(e):
         return e[0] + float(e[2])
@@ -413,8 +413,8 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
             return ''
         vechi, anuntate = anuntate, acum
         if acum:
-            return _('cât ții {0}:', nume(acum)) + sep
-        bucati.append(_('până aici ai ținut {0}', nume(vechi)))
+            return _('menții {0}:', nume(acum)) + sep
+        bucati.append(_('până aici menții {0}', nume(vechi)))
         return ''
 
     def spune(grup, off, urmatorul):
