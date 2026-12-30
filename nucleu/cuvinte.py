@@ -41,7 +41,6 @@ ARTICULATII = {
 }
 CHEI = {'G': _('cheia sol'), 'F': _('cheia fa'), 'C': _('cheia do')}
 ACORD = _('acord')
-IMPREUNA = _('împreună')
 
 
 def _germana(step, alt):
@@ -371,8 +370,16 @@ def _lanturi(elemente, opt=None):
 
 def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
     """Toate vocile unei mâini puse într-una singură, în ordinea în care sună notele (cerut de Răzvan:
-    nu știe să citească pe două voci). Notele care încep în același timp se spun împreună;
-    pauza se spune doar când nu sună nimic."""
+    nu știe să citească pe două voci), ca pași, în ordinea în care se cântă:
+    apeși deodată:
+    mi 5 pătrime cu punct (ținut),
+    si bemol 5 optime cu punct,
+    cât ții mi 5:
+    la 5 șaisprezecime,
+    la 5 optime,
+    până aici ai ținut mi 5,
+    pauză de optime
+    Pauza se spune doar când nu sună nimic."""
     voci = list(m.voices) or [m]
     evenimente = []   # (offset, element, durată, legat, din măsura trecută)
     for v in voci:
@@ -386,42 +393,83 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
     evenimente.sort(key=lambda e: (e[0], min(p.ps for p in e[1].pitches)))
     bucati = []
     sfarsit = 0.0
+    sep = ' ' if opt.scurt else '\n'
+    cantate = []            # tot ce s-a spus până acum, ca să știm ce e încă apăsat
+    anuntate = []           # ce s-a spus ultima dată la „cât ții ...”
+
+    def capat(e):
+        return e[0] + float(e[2])
+
+    def nume(ev):
+        nn = [nume_nota(p, opt) for p in sorted((p for e in ev for p in e[1].pitches), key=lambda x: x.ps)]
+        nn = list(dict.fromkeys(nn))
+        return nn[0] if len(nn) == 1 else ', '.join(nn[:-1]) + _(' și ') + nn[-1]
+
+    def tinute(off):
+        """Spune ce e încă apăsat la momentul off, doar când s-a schimbat; întoarce titlul pus înaintea notei."""
+        nonlocal anuntate
+        acum = [e for e in cantate if capat(e) > off + 1e-6]
+        if [id(e) for e in acum] == [id(e) for e in anuntate]:
+            return ''
+        vechi, anuntate = anuntate, acum
+        if acum:
+            return _('cât ții {0}:', nume(acum)) + sep
+        bucati.append(_('până aici ai ținut {0}', nume(vechi)))
+        return ''
+
+    def spune(grup, off, urmatorul):
+        """Notele care încep împreună. Cele care rămân apăsate și când vine nota următoare se spun primele."""
+        titlu = tinute(off)
+        ramane = [e for e in grup if urmatorul is not None and capat(e) > urmatorul + 1e-6]
+        grup = ramane + [e for e in grup if not any(e is x for x in ramane)]
+
+        def text_e(e):
+            legat = e[3] or (_('ținut') if any(e is x for x in ramane) else None)
+            return _inaintea(e[5], descrie_element(e[1], opt, durata=e[2], legat=legat), opt)
+        if len(grup) == 1:
+            text = text_e(grup[0])
+        elif len({(e[2], e[3]) for e in grup}) == 1:
+            # toate încep și se termină împreună: acord
+            ac = chord.Chord([p for e in grup for p in e[1].pitches], quarterLength=grup[0][1].duration.quarterLength)
+            ac.articulations = grup[0][1].articulations
+            text = _inaintea(''.join(e[5] for e in grup),
+                             descrie_element(ac, opt, durata=grup[0][2], legat=grup[0][3] or (_('ținut') if ramane else None)), opt)
+        else:
+            # încep împreună, dar țin diferit: fiecare cu durata lui
+            text = _('apeși deodată:') + sep + (', ' if opt.scurt else ',\n').join(text_e(e) for e in grup)
+        if grup[0][4]:
+            text = _inaintea(_('se ține din măsura trecută: '), text, opt)
+        bucati.append(titlu + text)
+        cantate.extend(e for e in grup if not e[1].duration.isGrace)
+
     k = 0
     while k < len(evenimente):
         off = evenimente[k][0]
         grup = [e for e in evenimente[k:] if abs(e[0] - off) < 1e-6]
         k += len(grup)
+        urmatorul = evenimente[k][0] if k < len(evenimente) else None
+        if off > sfarsit + 1e-6:
+            tinute(sfarsit)
+            bucati.append(descrie_element(note.Rest(quarterLength=off - sfarsit), opt))
         if opt.nuante:
             for o, txt in list(dinamici):
                 if o <= off + 1e-6:
                     bucati.append(txt)
                     dinamici.remove((o, txt))
-        if off > sfarsit + 1e-6:
-            bucati.append(descrie_element(note.Rest(quarterLength=off - sfarsit), opt))
-        trecut = all(e[4] for e in grup)
-        if len(grup) == 1:
-            e = grup[0]
-            text = descrie_element(e[1], opt, durata=e[2], legat=e[3])
-        elif len({(e[2], e[3]) for e in grup}) == 1:
-            # toate încep și se termină împreună: acord
-            ac = chord.Chord([p for e in grup for p in e[1].pitches], quarterLength=grup[0][1].duration.quarterLength)
-            ac.articulations = grup[0][1].articulations
-            text = descrie_element(ac, opt, durata=grup[0][2], legat=grup[0][3])
-        else:
-            # încep împreună, dar țin diferit: fiecare cu durata lui
-            text = IMPREUNA + '\n' + (', ' if opt.scurt else ',\n').join(descrie_element(e[1], opt, durata=e[2], legat=e[3]) for e in grup)
-        inainte = ''.join(e[5] for e in grup)
-        if trecut:
-            text = _inaintea(_('se ține din măsura trecută: '), text, opt)
-        elif inainte:
-            text = _inaintea(inainte, text, opt)
-        elif off < sfarsit - 1e-6 and not opt.scurt:
-            # începe cât încă ține nota de dinainte
-            text = _inaintea(_('peste el '), text, opt)
-        bucati.append(text)
-        sfarsit = max(sfarsit, max(e[0] + float(e[2]) for e in grup))
+        # întâi ce vine ținut din măsura trecută, apoi apogiaturile, apoi notele care se apasă acum
+        trecute = [e for e in grup if e[4]]
+        apogiaturi = [e for e in grup if not e[4] and e[1].duration.isGrace]
+        noi = [e for e in grup if not e[4] and not e[1].duration.isGrace]
+        if trecute:
+            spune(trecute, off, off if noi else urmatorul)
+        for e in apogiaturi:
+            spune([e], off, None)
+        if noi:
+            spune(noi, off, urmatorul)
+        sfarsit = max(sfarsit, max(capat(e) for e in grup))
     lungime = float(m.barDuration.quarterLength) if m.barDuration else sfarsit
-    if lungime > sfarsit + 1e-6 and not evenimente[-1][3]:
+    if lungime > sfarsit + 1e-6 and evenimente[-1][3] in (None, _('ținut')):
+        tinute(sfarsit)
         bucati.append(descrie_element(note.Rest(quarterLength=lungime - sfarsit), opt))
     for _x, txt in dinamici:
         bucati.append(txt)
