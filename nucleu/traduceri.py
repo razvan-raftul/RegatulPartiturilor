@@ -798,4 +798,8 @@ T = {
     'până la măsura {0}': {'en': 'to measure {0}', 'fr': "jusqu'à la mesure {0}", 'de': 'bis Takt {0}', 'es': 'hasta el compás {0}', 'it': 'fino alla battuta {0}'},
     'De la {0}': {'en': 'From {0}', 'fr': 'De {0}', 'de': 'Ab {0}', 'es': 'Desde {0}', 'it': 'Da {0}'},
     'anacruză': {'en': 'the upbeat', 'fr': "l'anacrouse", 'de': 'dem Auftakt', 'es': 'la anacrusa', 'it': "l'anacrusi"},
+    'Spune măsurile selectate (S)': {'en': 'Say the selected measures (S)', 'fr': 'Dire les mesures sélectionnées (S)', 'de': 'Ausgewählte Takte ansagen (S)', 'es': 'Decir los compases seleccionados (S)', 'it': 'Di le battute selezionate (S)'},
+    'Nicio măsură selectată.': {'en': 'No measure selected.', 'fr': 'Aucune mesure sélectionnée.', 'de': 'Kein Takt ausgewählt.', 'es': 'Ningún compás seleccionado.', 'it': 'Nessuna battuta selezionata.'},
+    'Măsurile {0} până la {1}': {'en': 'Measures {0} to {1}', 'fr': 'Mesures {0} à {1}', 'de': 'Takte {0} bis {1}', 'es': 'Compases {0} a {1}', 'it': 'Battute da {0} a {1}'},
+    'S, în Partituri, la În cuvinte și Braille: spune ce măsuri și ce portative sunt selectate, fără să schimbe nimic.': {'en': 'S, in Scores, under In words and Braille: says which measures and staves are selected, without changing anything.', 'fr': 'S, dans Partitions, sous En mots et Braille : dit quelles mesures et portées sont sélectionnées, sans rien changer.', 'de': 'S, in Partituren, bei In Worten und Braille: sagt, welche Takte und Notensysteme ausgewählt sind, ohne etwas zu ändern.', 'es': 'S, en Partituras, en En palabras y Braille: dice qué compases y pentagramas están seleccionados, sin cambiar nada.', 'it': 'S, in Partiture, in In parole e Braille: dice quali battute e pentagrammi sono selezionati, senza cambiare nulla.'},
 }

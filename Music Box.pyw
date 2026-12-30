@@ -239,6 +239,7 @@ class Fereastra(wx.Frame):
         # L și J se prind direct din tastatură (vezi _taste); Alt și săgețile merg în continuare
         self._m(n, _('Măsura următoare (L)\tAlt+Right'), lambda e: self.muta(1))
         self._m(n, _('Măsura anterioară (J)\tAlt+Left'), lambda e: self.muta(-1))
+        self._m(n, _('Spune măsurile selectate (S)'), lambda e: self.spune_selectia())
         self._m(n, _('Mergi la măsura...\tCtrl+G'), self.mergi_la)
         self._m(n, _('Următoarea măsură de verificat\tCtrl+U'), lambda e: self.la_nesigura(1))
         self._m(n, _('Măsura de verificat anterioară\tCtrl+Shift+U'), lambda e: self.la_nesigura(-1))
@@ -280,7 +281,7 @@ class Fereastra(wx.Frame):
         self._m(r, _('Metronomul mai încet cu 5 la sută (Control End)'), lambda e: self.schimba_volum_metronom(-5))
         mb.Append(r, _('&Redare'))
         a = wx.Menu()
-        self._m(a, _('Scurtături\tF1'), lambda e: self.mesaj(_SCURTATURI_FILE() + '\n\n' + _('Filele: Control 1 Muzică, Control 2 Claviatura, Control 3 Partituri, Control 4 Scrie o partitură, Control 5 Exerciții de auz, Control 6 Setări. Partituri are trei subfile: În cuvinte, Braille și Player; apasă Control 3 din nou ca să treci la următoarea (sau Control Tab).') + '\n\n' + _('Player (Control 3, a treia subfilă din Partituri): cântă toată piesa, de la prima măsură până la capăt. K pornește, pune pauză și continuă; L derulează înainte 5 secunde, J înapoi 5 secunde, ca pe YouTube; I spune minutul și secunda la care ești și măsura; Home o ia de la început; Escape oprește. Tempoul (Shift 1, 2, 3) și metronomul (Control Shift M, Shift plus și minus) merg și în player.') + ' ' + _('M alege ce auzi: ambele mâini, doar mâna dreaptă sau doar mâna stângă.') + '\n\n' + _('Muzică (Control 1): alegi un folder de pe calculator; fiecare folder din el e un loc la Tab. Acolo, săgeata stânga și dreapta trec prin folder și subfolderele lui; săgețile sus și jos trec prin fișiere și fiecare se aude imediat, fără să fie citit. Spațiu spune numele fișierului și al câtelea e. Cifrele te duc direct la melodia cu numărul acela (scrii repede 14 pentru a paisprezecea). K pune pauză și continuă, K de două ori repede o ia de la capăt, L înainte 10 secunde, J înapoi 10 secunde, I spune unde ești, R alege ce se întâmplă la sfârșit: se repetă, se oprește sau trece la următoarea. Escape oprește.') + ' ' + _('Control Home și Control End: volumul, cu câte 5 la sută. Shift 1 și Shift 2: tempoul mai rar și mai repede. Shift 3 și Shift 4: cu un semiton mai jos și mai sus.') + '\n\n' + _('F2: ajutorul la taste. Cât e pornit, orice tastă apeși îți spune ce face în fila în care ești, fără s-o facă. F2 sau Escape ies.'), _('Scurtături')))
+        self._m(a, _('Scurtături\tF1'), lambda e: self.mesaj(_SCURTATURI_FILE() + '\n\n' + _('Filele: Control 1 Muzică, Control 2 Claviatura, Control 3 Partituri, Control 4 Scrie o partitură, Control 5 Exerciții de auz, Control 6 Setări. Partituri are trei subfile: În cuvinte, Braille și Player; apasă Control 3 din nou ca să treci la următoarea (sau Control Tab).') + '\n\n' + _('Player (Control 3, a treia subfilă din Partituri): cântă toată piesa, de la prima măsură până la capăt. K pornește, pune pauză și continuă; L derulează înainte 5 secunde, J înapoi 5 secunde, ca pe YouTube; I spune minutul și secunda la care ești și măsura; Home o ia de la început; Escape oprește. Tempoul (Shift 1, 2, 3) și metronomul (Control Shift M, Shift plus și minus) merg și în player.') + ' ' + _('M alege ce auzi: ambele mâini, doar mâna dreaptă sau doar mâna stângă.') + '\n\n' + _('Muzică (Control 1): alegi un folder de pe calculator; fiecare folder din el e un loc la Tab. Acolo, săgeata stânga și dreapta trec prin folder și subfolderele lui; săgețile sus și jos trec prin fișiere și fiecare se aude imediat, fără să fie citit. Spațiu spune numele fișierului și al câtelea e. Cifrele te duc direct la melodia cu numărul acela (scrii repede 14 pentru a paisprezecea). K pune pauză și continuă, K de două ori repede o ia de la capăt, L înainte 10 secunde, J înapoi 10 secunde, I spune unde ești, R alege ce se întâmplă la sfârșit: se repetă, se oprește sau trece la următoarea. Escape oprește.') + ' ' + _('Control Home și Control End: volumul, cu câte 5 la sută. Shift 1 și Shift 2: tempoul mai rar și mai repede. Shift 3 și Shift 4: cu un semiton mai jos și mai sus.') + '\n\n' + _('S, în Partituri, la În cuvinte și Braille: spune ce măsuri și ce portative sunt selectate, fără să schimbe nimic.') + '\n\n' + _('F2: ajutorul la taste. Cât e pornit, orice tastă apeși îți spune ce face în fila în care ești, fără s-o facă. F2 sau Escape ies.'), _('Scurtături')))
         self._m(a, _('Caută actualizări'), lambda e: self.verifica_actualizari(True))
         self._m(a, _('Despre'), lambda e: self.mesaj(_('{0}, versiunea {1}.\nCitește partituri în cuvinte și în Braille muzical.\nFolosește music21 pentru note, Braille și sunet; homr și Audiveris pentru recunoașterea PDF-urilor, comparate măsură cu măsură; MuseScore pentru fișierele .mscz.', NUME, VERSIUNE), _('Despre')))
         mb.Append(a, _('&Ajutor'))
@@ -793,6 +794,41 @@ class Fereastra(wx.Frame):
         voce.spune(self.lista.GetString(nou), intrerupe=True)
         if self.redare.stare == 'canta':
             self.reda(False)             # se cânta: cântă de acum măsura nouă (cerut de Răzvan)
+
+    def text_selectie(self):
+        """Ce e selectat acum, pentru tasta S: „Măsurile 5 până la 8, Mâna dreaptă”. Nu schimbă nimic."""
+        if not self.P:
+            return INDEMN
+        sel = sorted(self.lista.GetSelections())
+        if not sel:
+            return _('Nicio măsură selectată.')
+        if sel == [0]:
+            return _('Despre piesă')
+        if 1 in sel:
+            ce = _('Toată piesa')
+        else:
+            grupuri = []                          # măsurile una după alta se spun ca „5 până la 8”
+            for i in sel:
+                if i < 2:
+                    continue
+                if grupuri and i == grupuri[-1][1] + 1:
+                    grupuri[-1][1] = i
+                else:
+                    grupuri.append([i, i])
+            bucati = []
+            for a, b in grupuri:
+                na, nb = self.P.numere[a - 2], self.P.numere[b - 2]
+                if na == 0:                       # anacruza se spune separat
+                    bucati.append(_('Anacruza'))
+                    if a == b:
+                        continue
+                    na = self.P.numere[a - 1]
+                bucati.append(_('Măsura {0}', na) if na == nb else _('Măsurile {0} până la {1}', na, nb))
+            ce = ', '.join(bucati)
+        return ce + ', ' + self.portative.GetString(max(0, self.portative.GetSelection()))
+
+    def spune_selectia(self):
+        voce.spune(self.text_selectie(), intrerupe=True)
 
     def mergi_la(self, e=None):
         if not self.P:
@@ -2789,6 +2825,8 @@ class Fereastra(wx.Frame):
                     return zi(_('Măsura următoare (L)\tAlt+Right').split('\t')[0])
                 if k == ord('J') and not shift:
                     return zi(_('Măsura anterioară (J)\tAlt+Left').split('\t')[0])
+                if (k == ord('S') or sc == 0x1F) and not shift and pag in (self.p_cuvinte, self.p_braille):
+                    return zi(_('Spune măsurile selectate (S)'))
         r = e.GetRawKeyCode() if os.name == 'nt' else 0
         if shift and not alt:
             if not ctrl and (k == ord('1') or r == 0x31):
@@ -2978,6 +3016,8 @@ class Fereastra(wx.Frame):
                 self.muta(1); return
             if not shift and (k == ord('J') or r == 0x4A):
                 self.muta(-1); return
+            if not shift and (k == ord('S') or r == 0x53) and self._pagina() in (self.p_cuvinte, self.p_braille):
+                self.spune_selectia(); return        # S: ce măsuri sunt selectate (cerut de Răzvan)
         e.Skip()
 
     def comuta_bucla(self, e=None):
@@ -4116,6 +4156,30 @@ def autotest(fisier, iesire):
         f.lista.SetSelection(3)
         f.actualizeaza()
         rez.append('FEREASTRA ' + f.t_cuvinte.GetValue()[:200])
+        # tasta S: spune selecția, fără s-o schimbe
+        try:
+            class _TastaS:
+                GetKeyCode = GetRawKeyCode = lambda self: 0x53
+                GetRawKeyFlags = lambda self: 0x1F << 16
+                GetTimestamp = lambda self: 0
+                ControlDown = AltDown = ShiftDown = lambda self: False
+                Skip = lambda self, *a: spus.append('SARITA')
+            spus, _spune, _fila = [], voce.spune, f.carte.GetSelection()
+            voce.spune = lambda text, **k: spus.append(text)
+            try:
+                f.carte.SetSelection(f.carte.FindPage(f.p_partituri))
+                f.carte_p.SetSelection(0)
+                f.lista.SetSelection(4)
+                f.lista.SetFocus()
+                inainte = list(f.lista.GetSelections())
+                f._taste(_TastaS())
+                rez.append(f'TASTA S {spus}, selectia neschimbata {inainte == list(f.lista.GetSelections())}')
+            finally:
+                voce.spune = _spune
+                f.lista.Deselect(4)
+                f.carte.SetSelection(_fila)
+        except Exception as ex:
+            rez.append(f'TASTA S eroare: {ex!r}')
         cale_midi = redare.fa_midi(P.extrage(P.numere[0], P.numere[0] + 3, [0]), 50)
         rez.append(f'MIDI {os.path.getsize(cale_midi)} octeti')
         os.remove(cale_midi)
