@@ -81,7 +81,7 @@ def aplica(date: bytes, scor=None, batai=None, rol=None, pedala=None) -> bytes:
     alte = [[] for _ in piste]
     claviatura = {}
     for k, ev in enumerate(piste):
-        deschise = {}
+        deschise, goale = {}, set()             # goale: opriri venite înaintea pornirii (apogiaturi fără lungime)
         for t, e in redare._fara_sfarsit(ev):
             tip = e[0] & 0xF0
             if e[0] >= 0xF0 or tip not in (0x80, 0x90):
@@ -94,12 +94,24 @@ def aplica(date: bytes, scor=None, batai=None, rol=None, pedala=None) -> bytes:
             if tip == 0x90 and e[2] > 0:
                 n = [t, None, e[1], e[2], k, c]
                 note.append(n)
-                deschise.setdefault((c, e[1]), []).append(n)
+                if (t, c, e[1]) in goale:
+                    goale.discard((t, c, e[1]))
+                    n[1] = t
+                else:
+                    deschise.setdefault((c, e[1]), []).append(n)
             elif deschise.get((c, e[1])):
                 deschise[(c, e[1])].pop(0)[1] = t
+            else:
+                goale.add((t, c, e[1]))
     for n in note:
         if n[1] is None or n[1] <= n[0]:         # apogiaturile: music21 le dă fără lungime
             n[1] = n[0] + max(1, int(div * 0.12))
+    # aceeași notă scrisă în două voci: o singură lovitură, cu lungimea cea mai mare
+    unice = {}
+    for n in note:
+        v = unice.setdefault((n[4], n[5], n[0], n[2]), n)
+        v[1], v[3] = max(v[1], n[1]), max(v[3], n[3])
+    note = list(unice.values())
     if not note:
         return date
     capat = max(n[1] for n in note)
@@ -173,6 +185,18 @@ def aplica(date: bytes, scor=None, batai=None, rol=None, pedala=None) -> bytes:
     return redare._scrie(fmt, div, noi)
 
 
+def _tinute(note, div):
+    """[(început, sfârșit)]: porțiunile în care o mână ține o notă și cântă altele („menții ..., ridici ...” în text)."""
+    out = []
+    for k in {n[4] for n in note}:
+        ale = [n for n in note if n[4] == k]
+        porniri = sorted({n[0] for n in ale})
+        for n in ale:
+            if any(n[0] + div * 0.06 < p < n[1] - div * 0.06 for p in porniri):
+                out.append((n[0], n[1]))
+    return out
+
+
 def _pedale(note, div, capat):
     """[(moment, 127 sau 0)]: pedala legată, ca la pian. Se schimbă (sus, apoi jos imediat după atac) când notele noi
     s-ar bate cu cele ținute; se ridică odată cu ultima notă când urmează o pauză."""
@@ -182,8 +206,15 @@ def _pedale(note, div, capat):
             momente[-1][1].append(n)
         else:
             momente.append((n[0], [n]))
+    tinute = _tinute(note, div)
     out, clase, jos = [], set(), False
     for i, (t, g) in enumerate(momente):
+        if any(a - div * 0.06 <= t < b - div * 0.06 for a, b in tinute):
+            # cât menții o notă cu degetul, fără pedală: rămâne doar ea, iar când o ridici se oprește (cerut de Răzvan)
+            if jos:
+                out.append((t, 0))
+            clase, jos = set(), False
+            continue
         noi = {n[2] % 12 for n in g}
         suna = {n[2] % 12 for n in note if n[0] < t and n[1] > t + div * 0.05}        # ținute cu degetul oricum
         if not jos or _se_bat(clase | noi) and not (clase | noi) <= (suna | noi):
