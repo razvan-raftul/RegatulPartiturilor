@@ -619,6 +619,7 @@ class RedareFluid(Redare):
     """Aceeași folosire ca Redare, dar cu sunetele programului (FluidSynth și banca de sunete), nu cu sintetizatorul
     vechi din Windows, care suna dur (cerut de Răzvan). Dacă FluidSynth nu pornește, cântă ca înainte, prin MCI."""
     GATA = 3                 # FLUID_PLAYER_DONE
+    CANAL_NOTE = 15
     METRONOM = 80            # volumul canalului de metronom, potrivit cu pianul mai blând
 
     def __init__(self):
@@ -630,6 +631,7 @@ class RedareFluid(Redare):
         self._player = None
         self._tinta = None           # unde s-a cerut să sară și încă n-a ajuns
         self._vechi = False          # cântă prin MCI
+        self._gen_note = 0
         self._lacat = threading.RLock()
 
     def pregateste(self):
@@ -789,9 +791,35 @@ class RedareFluid(Redare):
                 self._taci()
             self._tinta = None
 
+    def suna(self, note, ms=900):
+        """O notă sau un acord, scurt, pe alt canal decât piesa (când citești partitura cu săgețile)."""
+        if self.stare == 'canta':
+            return
+        self._s.pregateste(True)
+        with self._lacat:
+            f, s, c = self._s._f, self._s._synth, self.CANAL_NOTE
+            f.fluid_synth_all_notes_off(s, c)
+            f.fluid_synth_program_select(s, c, self._s._sfid, 0, 0)
+            for nr, v in ((7, 110), (11, 127), (64, 0), (91, 48), (93, 0)):
+                f.fluid_synth_cc(s, c, nr, v)
+            for n in note:
+                f.fluid_synth_noteon(s, c, n, 72)
+            self._gen_note += 1
+            gen = self._gen_note
+
+        def gata():
+            with self._lacat:
+                if gen == self._gen_note and self._s._synth is not None:
+                    self._s._f.fluid_synth_all_notes_off(self._s._synth, self.CANAL_NOTE)
+        t = threading.Timer(ms / 1000, gata)
+        t.daemon = True
+        t.start()
+
     def inchide(self):
         self.opreste()
-        self._s.inchide()
+        with self._lacat:
+            self._gen_note += 1
+            self._s.inchide()
 
 
 def redare_potrivita():

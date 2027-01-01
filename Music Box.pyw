@@ -282,7 +282,7 @@ class Fereastra(wx.Frame):
         self._m(r, _('Metronomul mai încet cu 5 la sută (Control End)'), lambda e: self.schimba_volum_metronom(-5))
         mb.Append(r, _('&Redare'))
         a = wx.Menu()
-        self._m(a, _('Scurtături\tF1'), lambda e: self.mesaj(_SCURTATURI_FILE() + '\n\n' + _('Filele: Control 1 Muzică, Control 2 Claviatura, Control 3 Partituri, Control 4 Scrie o partitură, Control 5 Exerciții de auz, Control 6 Setări. Partituri are trei subfile: În cuvinte, Braille și Player; apasă Control 3 din nou ca să treci la următoarea (sau Control Tab).') + '\n\n' + _('Player (Control 3, a treia subfilă din Partituri): cântă toată piesa, de la prima măsură până la capăt. K pornește, pune pauză și continuă; L derulează înainte 5 secunde, J înapoi 5 secunde, ca pe YouTube; I spune minutul și secunda la care ești și măsura; Home o ia de la început; Escape oprește. Tempoul (Shift 1, 2, 3) și metronomul (Control Shift M, Shift plus și minus) merg și în player.') + ' ' + _('M alege ce auzi: ambele mâini, doar mâna dreaptă sau doar mâna stângă.') + '\n\n' + _('Muzică (Control 1): alegi un folder de pe calculator; fiecare folder din el e un loc la Tab. Acolo, săgeata stânga și dreapta trec prin folder și subfolderele lui; săgețile sus și jos trec prin fișiere și fiecare se aude imediat, fără să fie citit. Spațiu spune numele fișierului și al câtelea e. Cifrele te duc direct la melodia cu numărul acela (scrii repede 14 pentru a paisprezecea). K pune pauză și continuă, K de două ori repede o ia de la capăt, L înainte 10 secunde, J înapoi 10 secunde, I spune unde ești, R alege ce se întâmplă la sfârșit: se repetă, se oprește sau trece la următoarea. Escape oprește.') + ' ' + _('Control Home și Control End: volumul, cu câte 5 la sută. Shift 1 și Shift 2: tempoul mai rar și mai repede. Shift 3 și Shift 4: cu un semiton mai jos și mai sus.') + '\n\n' + _('S, în Partituri, la În cuvinte și Braille: spune ce măsuri și ce portative sunt selectate, fără să schimbe nimic.') + '\n\n' + _('F2: ajutorul la taste. Cât e pornit, orice tastă apeși îți spune ce face în fila în care ești, fără s-o facă. F2 sau Escape ies.'), _('Scurtături')))
+        self._m(a, _('Scurtături\tF1'), lambda e: self.mesaj(_SCURTATURI_FILE() + '\n\n' + _('Filele: Control 1 Muzică, Control 2 Claviatura, Control 3 Partituri, Control 4 Scrie o partitură, Control 5 Exerciții de auz, Control 6 Setări. Partituri are trei subfile: În cuvinte, Braille și Player; apasă Control 3 din nou ca să treci la următoarea (sau Control Tab).') + '\n\n' + _('Player (Control 3, a treia subfilă din Partituri): cântă toată piesa, de la prima măsură până la capăt. K pornește, pune pauză și continuă; L derulează înainte 5 secunde, J înapoi 5 secunde, ca pe YouTube; I spune minutul și secunda la care ești și măsura; Home o ia de la început; Escape oprește. Tempoul (Shift 1, 2, 3) și metronomul (Control Shift M, Shift plus și minus) merg și în player.') + ' ' + _('M alege ce auzi: ambele mâini, doar mâna dreaptă sau doar mâna stângă.') + '\n\n' + _('Muzică (Control 1): alegi un folder de pe calculator; fiecare folder din el e un loc la Tab. Acolo, săgeata stânga și dreapta trec prin folder și subfolderele lui; săgețile sus și jos trec prin fișiere și fiecare se aude imediat, fără să fie citit. Spațiu spune numele fișierului și al câtelea e. Cifrele te duc direct la melodia cu numărul acela (scrii repede 14 pentru a paisprezecea). K pune pauză și continuă, K de două ori repede o ia de la capăt, L înainte 10 secunde, J înapoi 10 secunde, I spune unde ești, R alege ce se întâmplă la sfârșit: se repetă, se oprește sau trece la următoarea. Escape oprește.') + ' ' + _('Control Home și Control End: volumul, cu câte 5 la sută. Shift 1 și Shift 2: tempoul mai rar și mai repede. Shift 3 și Shift 4: cu un semiton mai jos și mai sus.') + '\n\n' + _('S, în Partituri, la În cuvinte și Braille: spune ce măsuri și ce portative sunt selectate, fără să schimbe nimic.') + '\n\n' + _('În textul în cuvinte, săgeata în jos și în sus: se aude nota de pe rândul pe care ajungi, iar pe rândul „acord” tot acordul. Se oprește din Setări.') + '\n\n' + _('F2: ajutorul la taste. Cât e pornit, orice tastă apeși îți spune ce face în fila în care ești, fără s-o facă. F2 sau Escape ies.'), _('Scurtături')))
         self._m(a, _('Caută actualizări'), lambda e: self.verifica_actualizari(True))
         self._m(a, _('Despre'), lambda e: self.mesaj(_('{0}, versiunea {1}.\nCitește partituri în cuvinte și în Braille muzical.\nFolosește music21 pentru note, Braille și sunet; homr și Audiveris pentru recunoașterea PDF-urilor, comparate măsură cu măsură; MuseScore pentru fișierele .mscz.', NUME, VERSIUNE), _('Despre')))
         mb.Append(a, _('&Ajutor'))
@@ -395,6 +395,9 @@ class Fereastra(wx.Frame):
         self.s_pedala = wx.CheckBox(ps, label=_('Pedală la redarea partiturilor'))
         self.s_pedala.SetValue(bool(self.setari.get('pedala', True)))
         ss.Add(self.s_pedala, 0, wx.ALL, 6)
+        self.s_suna = wx.CheckBox(ps, label=_('Se aude nota când citești în cuvinte cu săgețile'))
+        self.s_suna.SetValue(bool(self.setari.get('suna_note', True)))
+        ss.Add(self.s_suna, 0, wx.ALL, 6)
         ss.Add(wx.StaticText(ps, label=_('Instrumentul claviaturii')), 0, wx.LEFT | wx.TOP, 6)
         # arbore: categoriile sunt „foldere”; spațiu le deschide și le închide, spațiu sau Enter pe un instrument îl alege
         self.s_instrument, self._noduri_instr = self._arbore_instrumente(ps, _('Instrumentul claviaturii'))
@@ -424,6 +427,7 @@ class Fereastra(wx.Frame):
         self.s_midi.Bind(wx.EVT_CHOICE, lambda e: self._alege_midi())
         self.s_latenta.Bind(wx.EVT_CHOICE, lambda e: self._alege_latenta())
         self.s_pedala.Bind(wx.EVT_CHECKBOX, lambda e: self._alege_pedala())
+        self.s_suna.Bind(wx.EVT_CHECKBOX, lambda e: (self.setari.update(suna_note=self.s_suna.GetValue()), scrie_setari(self.setari)))
         self._umple_midi()
         self.s_sunet.Bind(wx.EVT_CHECKBOX, self._sunet_pornire_schimbat)
         self.s_sunet_iesire.Bind(wx.EVT_CHECKBOX, self._sunet_iesire_schimbat)
@@ -450,6 +454,7 @@ class Fereastra(wx.Frame):
         self.lista.Bind(wx.EVT_LISTBOX, lambda e: self.actualizeaza())
         self.lista.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.arata_sub(0))
         self.lista.Bind(wx.EVT_KEY_DOWN, self._tasta_lista)
+        self.t_cuvinte.Bind(wx.EVT_KEY_DOWN, self._sageata_cuvinte)
         self.portative.Bind(wx.EVT_CHOICE, lambda e: self.actualizeaza())
         for c in (self.c_ritm, self.c_scurt, self.c_dig, self.c_nuante, self.c_voci):
             c.Bind(wx.EVT_CHECKBOX, lambda e: self.actualizeaza(salveaza=True))
@@ -457,6 +462,25 @@ class Fereastra(wx.Frame):
         self.carte.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, lambda e: (self.actualizeaza_braille(), wx.CallAfter(self._arata_stanga), e.Skip()))
         self.carte_p.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, lambda e: (self.actualizeaza_braille(), wx.CallAfter(self._arata_stanga), e.Skip()))
         wx.CallAfter(self._arata_stanga)
+
+    def _sageata_cuvinte(self, e):
+        """Săgeată sus sau jos în textul în cuvinte: se aude nota (sau acordul) de pe rândul pe care ajungi."""
+        e.Skip()
+        if e.GetKeyCode() in (wx.WXK_UP, wx.WXK_DOWN) and not e.HasAnyModifiers() \
+                and self.setari.get('suna_note', True) and self.P and hasattr(self.redare, 'suna'):
+            wx.CallAfter(self._suna_randul)
+
+    def _suna_randul(self):
+        try:
+            t = self.t_cuvinte
+            ok, _x, y = t.PositionToXY(t.GetInsertionPoint())
+            if not ok or self.selectie() is None:
+                return
+            note = cuvinte.note_pe_rand(t.GetValue().split('\n'), y, self.P, self.optiuni())
+            if note:
+                self.redare.suna(note)
+        except Exception:
+            traceback.print_exc()
 
     def _tasta_lista(self, e):
         if e.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
@@ -4380,6 +4404,24 @@ def autotest(fisier, iesire):
                 rez.append('REDARE CALDA fara sunete')
         except Exception as ex:
             rez.append(f'REDARE CALDA eroare: {ex!r}')
+        # nota de pe rând, când citești cu săgețile
+        try:
+            f.carte.SetSelection(f.carte.FindPage(f.p_partituri))
+            f.carte_p.SetSelection(0)
+            f.lista.SetSelection(3)
+            f.actualizeaza()
+            _sunate, _suna = [], getattr(f.redare, 'suna', None)
+            f.redare.suna = lambda n: _sunate.append(n)
+            _rr = f.t_cuvinte.GetValue().split('\n')
+            for _y in range(len(_rr)):
+                f.t_cuvinte.SetInsertionPoint(f.t_cuvinte.XYToPosition(0, _y))
+                f._suna_randul()
+            _as = sum(1 for _y in range(len(_rr)) if cuvinte.note_pe_rand(_rr, _y, f.P, f.optiuni()))
+            rez.append(f'NOTE PE RAND {"OK" if _sunate and len(_sunate) == _as else "GRESIT"} {len(_sunate)} din {len(_rr)} randuri: {_sunate[:8]}')
+            del f.redare.suna
+            f.lista.Deselect(3)
+        except Exception as ex:
+            rez.append(f'NOTE PE RAND eroare: {ex!r}')
         # două voci cu note legate: pornesc împreună și țin cât trebuie (music21 le încurca la sunet)
         try:
             from music21 import note as _mn, stream as _ms, tie as _mt

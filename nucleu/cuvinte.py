@@ -581,3 +581,51 @@ def text_barline(m) -> list:
         if isinstance(sp, spanner.RepeatBracket) and sp.isFirst(m):
             out.insert(0, _('volta {0}', sp.number))
     return out
+
+
+def note_pe_rand(randuri, k, P, opt: Optiuni) -> list:
+    """Ce note (numere MIDI) sunt scrise pe rândul k din textul în cuvinte: o notă, sau tot acordul pe rândul „acord”.
+    Rândurile „menții”, „ridici”, duratele și celelalte nu sună. Numele se caută printre notele măsurii și mâinii
+    de deasupra, deci merge în orice limbă și și fără octave."""
+    if opt.scurt or not 0 <= k < len(randuri):
+        return []
+    rand = randuri[k].strip()
+    if not rand:
+        return []
+    nr = portativ = None
+    for j in range(k, -1, -1):                     # măsura și mâna de care ține rândul
+        r = randuri[j].strip()
+        if portativ is None:
+            portativ = next((p for p in P.portative if r.startswith(p.nume + ':')), None)
+        nr = next((n for n in P.numere if r.startswith(_('Anacruza.') if n == 0 else _('Măsura {0}.', n))), None)
+        if nr is not None:
+            break
+    if nr is None:
+        return []
+    nume = {}
+    for p in ([portativ] if portativ is not None else P.portative):
+        m = p.parte.measure(nr)
+        for el in (m.recurse().notes if m is not None else ()):
+            for h in el.pitches:
+                nume.setdefault(nume_nota(h, opt), h.midi)
+    if portativ is not None and rand.startswith(portativ.nume + ':'):
+        rand = rand[len(portativ.nume) + 1:].strip()          # „Mâna dreaptă: do 5 întreagă.”
+
+    def nota(r):
+        gasite = [n for n in nume if r.startswith(n) and (len(r) == len(n) or r[len(n)] in ' ,.;')]
+        return nume[max(gasite, key=len)] if gasite else None
+    apogiatura = _('apogiatură')
+    if rand == apogiatura:
+        return []
+    if rand.rstrip(',. ') == ACORD:
+        out = []
+        for r in randuri[k + 1:]:
+            n = nota(r.strip())
+            if n is None:
+                break
+            out.append(n)
+        return out
+    if rand.startswith(apogiatura + ' '):
+        rand = rand[len(apogiatura) + 1:]
+    n = nota(rand)
+    return [n] if n is not None else []
