@@ -4345,6 +4345,11 @@ def autotest(fisier, iesire):
             _f, _dv, _pi = redare._citeste(redare.midi_octeti(_ms.Score([_p])))
             _ap = [round(x / _dv, 2) for q in _pi for x, e in q if (e[0] & 0xF0) == 0x90 and e[2] > 0]
             _ri = [round(x / _dv, 2) for q in _pi for x, e in q if (e[0] & 0xF0) == 0x80 or ((e[0] & 0xF0) == 0x90 and e[2] == 0)]
+            # aceleași note fără începutul lor (măsura aleasă începe cu note ținute): încet, nu lovite din nou
+            for _vv in _m.voices:
+                _vv.notes[0].tie = _mt.Tie('stop')
+            _q = [e[2] for q in redare._citeste(redare.midi_octeti(_ms.Score([_p])))[2] for x, e in q if x == 0 and (e[0] & 0xF0) == 0x90 and e[2] > 0]
+            rez.append(f'NOTE RAMASE {"OK" if len(_q) == 2 and max(_q) < 50 else "GRESIT"} {_q}')
             rez.append(f'NOTE LEGATE {"OK" if (_ap, _ri) == ([0, 0], [1.5, 1.5]) else "GRESIT"} {_ap} {_ri}')
         except Exception as ex:
             rez.append(f'NOTE LEGATE eroare: {ex!r}')

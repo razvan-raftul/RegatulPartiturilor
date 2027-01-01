@@ -62,6 +62,8 @@ def cu_tempo(bucata, scor, prima, ultima):
 
 CONTINUARE = 1         # tăria-semn a notelor care doar continuă o notă legată (se scot din MIDI în leaga_notele)
 
+RAMASA = 24            # tăria notelor ținute dinaintea selecției
+
 
 def _desface_legaturile(s):
     """music21 încurcă notele legate când sunt pe două voci (una pornește târziu, alta ține prea mult; găsit de Răzvan).
@@ -111,7 +113,8 @@ def leaga_notele(date: bytes) -> bytes:
                     scos.update((i, j))
                     break
             else:
-                rez[i] = (t, bytes([e[0], e[1], 70]))      # începutul ei e în afara selecției: se cântă de aici
+                # începutul ei e înaintea selecției: nu se lovește din nou, se aude încet, ca sunet rămas (cerut de Răzvan)
+                rez[i] = (t, bytes([e[0], e[1], RAMASA]))
         noi.append([x for i, x in enumerate(rez) if i not in scos])
     return _scrie(fmt, div, noi)
 
