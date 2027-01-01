@@ -60,9 +60,66 @@ def cu_tempo(bucata, scor, prima, ultima):
     return s
 
 
+CONTINUARE = 1         # tăria-semn a notelor care doar continuă o notă legată (se scot din MIDI în leaga_notele)
+
+
+def _desface_legaturile(s):
+    """music21 încurcă notele legate când sunt pe două voci (una pornește târziu, alta ține prea mult; găsit de Răzvan).
+    De aceea scoatem legăturile și însemnăm notele care doar continuă; leaga_notele le unește apoi în MIDI."""
+    from music21 import chord, note
+    for el in list(s.recurse().notes):
+        if isinstance(el, chord.Chord):
+            tipuri = [n.tie.type if n.tie is not None else None for n in el.notes]
+            if not any(tipuri):
+                continue
+            loc = el.activeSite
+            poz = loc.elementOffset(el)
+            noi = []
+            for n, tip in zip(el.notes, tipuri):
+                x = note.Note(n.pitch.nameWithOctave)
+                x.duration = copy.deepcopy(el.duration)
+                x.articulations = list(el.articulations)
+                noi.append((x, tip))
+            loc.remove(el)
+            for x, _tip in noi:
+                loc.insert(poz, x)
+        elif getattr(el, 'tie', None) is not None:
+            noi = [(el, el.tie.type)]
+        else:
+            continue
+        for x, tip in noi:
+            x.tie = None
+            if tip in ('stop', 'continue'):
+                x.articulations = []
+                x.volume.velocity = CONTINUARE
+                x.volume.velocityIsRelative = False
+
+
+def leaga_notele(date: bytes) -> bytes:
+    """Scoate reluarea notelor însemnate cu CONTINUARE: nota de dinainte ține mai departe până la sfârșitul lor."""
+    fmt, div, piste = _citeste(date)
+    noi = []
+    for ev in piste:
+        scos = set()
+        rez = list(ev)
+        for i, (t, e) in enumerate(ev):
+            if len(e) != 3 or (e[0] & 0xF0) != 0x90 or e[2] != CONTINUARE:
+                continue
+            for j, (t2, e2) in enumerate(ev):
+                if j not in scos and abs(t2 - t) <= 1 and len(e2) == 3 and e2[1] == e[1] and (e2[0] & 0x0F) == (e[0] & 0x0F) \
+                        and ((e2[0] & 0xF0) == 0x80 or ((e2[0] & 0xF0) == 0x90 and e2[2] == 0)):
+                    scos.update((i, j))
+                    break
+            else:
+                rez[i] = (t, bytes([e[0], e[1], 70]))      # începutul ei e în afara selecției: se cântă de aici
+        noi.append([x for i, x in enumerate(rez) if i not in scos])
+    return _scrie(fmt, div, noi)
+
+
 def fa_midi(scor, procent=100) -> str:
     """Scrie un MIDI temporar din partitura dată, cu tempoul înmulțit cu procent/100. Întoarce calea."""
     s = copy.deepcopy(scor)
+    _desface_legaturile(s)
     f = procent / 100.0
     marci = list(s.recurse().getElementsByClass(tempo.MetronomeMark))
     if marci:
@@ -93,6 +150,10 @@ def fa_midi(scor, procent=100) -> str:
         for ex in list(s.recurse().getElementsByClass(repeat.RepeatExpression)):
             ex.activeSite.remove(ex)
         s.write('midi', fp=cale)
+    with open(cale, 'rb') as fh:
+        date = fh.read()
+    with open(cale, 'wb') as fh:
+        fh.write(leaga_notele(date))
     return cale
 
 

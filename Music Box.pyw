@@ -4330,6 +4330,24 @@ def autotest(fisier, iesire):
         # regulile de braille din manual: titlu fără etichete englezești, bara finală
         tb = braille.la_brf(braille.din_scor(P.scor))
         rez.append('BRAILLE REGULI bara finala=' + str(tb.rstrip().endswith('<K')) + ' fara Composer=' + str('COMPOSER' not in tb))
+        # două voci cu note legate: pornesc împreună și țin cât trebuie (music21 le încurca la sunet)
+        try:
+            from music21 import note as _mn, stream as _ms, tie as _mt
+            _p, _m = _ms.Part(), _ms.Measure(number=1)
+            for _v, _h in (('1', 'B4'), ('2', 'F#4')):
+                _vv = _ms.Voice(id=_v)
+                for _d, _l in ((1, 'start'), (0.5, 'stop')):
+                    _n = _mn.Note(_h, quarterLength=_d)
+                    _n.tie = _mt.Tie(_l)
+                    _vv.append(_n)
+                _m.insert(0, _vv)
+            _p.append(_m)
+            _f, _dv, _pi = redare._citeste(redare.midi_octeti(_ms.Score([_p])))
+            _ap = [round(x / _dv, 2) for q in _pi for x, e in q if (e[0] & 0xF0) == 0x90 and e[2] > 0]
+            _ri = [round(x / _dv, 2) for q in _pi for x, e in q if (e[0] & 0xF0) == 0x80 or ((e[0] & 0xF0) == 0x90 and e[2] == 0)]
+            rez.append(f'NOTE LEGATE {"OK" if (_ap, _ri) == ([0, 0], [1.5, 1.5]) else "GRESIT"} {_ap} {_ri}')
+        except Exception as ex:
+            rez.append(f'NOTE LEGATE eroare: {ex!r}')
         # două voci la aceeași mână, cu nuanță și bară finală; acorduri legate, cu accent și digitație: nimic pierdut
         try:
             from nucleu import din_braille as _db
