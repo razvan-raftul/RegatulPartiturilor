@@ -806,4 +806,5 @@ T = {
     'menții {0}:': {'en': 'while holding {0}:', 'fr': 'en tenant {0} :', 'de': 'während du {0} hältst:', 'es': 'mientras mantienes {0}:', 'it': 'tenendo {0}:'},
     'ridici {0}': {'en': 'release {0}', 'fr': 'relâche {0}', 'de': '{0} loslassen', 'es': 'suelta {0}', 'it': 'rilascia {0}'},
     ' și ': {'en': ' and ', 'fr': ' et ', 'de': ' und ', 'es': ' y ', 'it': ' e '},
+    '{0} până în măsura {1}': {'en': '{0} until measure {1}', 'fr': "{0} jusqu'à la mesure {1}", 'de': '{0} bis Takt {1}', 'es': '{0} hasta el compás {1}', 'it': '{0} fino alla battuta {1}'},
 }

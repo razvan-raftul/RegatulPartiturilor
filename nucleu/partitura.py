@@ -204,6 +204,10 @@ class Partitura:
                     vazute.add(cheie)
                     timp = int(off // bata) + 1 if off > 0 and off < bt else 1
                     ev.append((m.number, off, timp, tip, txt))
+                for off, txt in cuvinte.furculite(m):
+                    if (m.number, round(off, 3), txt) not in vazute:
+                        vazute.add((m.number, round(off, 3), txt))
+                        ev.append((m.number, off, int(off // bata) + 1, 't', txt))
         ev.sort(key=lambda x: (x[0], x[1], 0 if x[3] == 'n' else 1))
         # aceeași nuanță scrisă din nou (de exemplu piano și în măsura următoare) nu începe o porțiune nouă
         curata, activa = [], None
@@ -252,7 +256,7 @@ class Partitura:
                 cap += _(' Atenție, de verificat: {0}.', self.nesigure[nr])
             ev = []
             if m0 is not None:
-                ev = cuvinte._evenimente_masura(m0, opt)
+                ev = cuvinte._evenimente_masura(m0, opt, cu_chei=len(portative) == 1)
                 bl = cuvinte.text_barline(m0)
             else:
                 bl = []
@@ -266,6 +270,9 @@ class Partitura:
                 if m is None:
                     continue
                 text = cuvinte.descrie_masura_portativ(m, opt) + '.'
+                if len(portative) > 1 and opt.nuante and cuvinte.chei(m):
+                    # fiecare mână are cheia ei (înainte se spunea doar cheia primei mâini)
+                    text = ', '.join(cuvinte.chei(m)) + (', ' if opt.scurt else ',\n') + text
                 if len(portative) == 1:
                     # un singur portativ ales: nu mai spunem a cui mână e, se știe
                     linii.append(text)

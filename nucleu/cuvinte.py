@@ -14,7 +14,7 @@ Cu un singur portativ ales, nu se mai spune a cui mână e.
 from dataclasses import dataclass, field
 
 from music21 import duration as m21duration
-from music21 import articulations, bar, chord, clef, dynamics, expressions, key, meter, note, spanner, tempo
+from music21 import articulations, bar, chord, clef, dynamics, expressions, key, meter, note, spanner, stream, tempo
 
 from . import limba
 from .limba import _
@@ -152,6 +152,10 @@ def descrie_element(el, opt: Optiuni, durata=None, legat=None) -> str:
     durata: lungimea totală în pătrimi când notele legate cu legato de prelungire se spun o singură dată.
     legat: „ținut” / „ținut și în măsura următoare” pentru notele legate."""
     if isinstance(el, note.Rest):
+        if el.duration.type == 'complex' and el.fullMeasure not in (True, 'always') and opt.ritm:
+            # o pauză care nu se scrie cu un singur semn: se spun semnele, pe rând
+            return (' ' if opt.scurt else ',\n').join(
+                descrie_element(note.Rest(quarterLength=c.quarterLength), opt) for c in el.duration.components)
         if el.fullMeasure in (True, 'always') or el.duration.type in ('complex', 'zero'):
             return _('pauză') if opt.scurt else _('pauză toată măsura')
         if opt.scurt:
@@ -239,7 +243,7 @@ def text_masura_timp(ts) -> str:
     return _('{0} pe {1}', ts.numerator, ts.denominator)
 
 
-def _evenimente_masura(m, opt: Optiuni):
+def _evenimente_masura(m, opt: Optiuni, cu_chei=True):
     """Schimbări din interiorul măsurii: tonalitate, măsură, cheie, tempo, nuanțe."""
     out = []
     for el in m.getElementsByClass([key.KeySignature, meter.TimeSignature, clef.Clef, tempo.MetronomeMark, tempo.TempoText]):
@@ -247,7 +251,7 @@ def _evenimente_masura(m, opt: Optiuni):
             out.append(_('tonalitatea: ') + nume_tonalitate(el))
         elif isinstance(el, meter.TimeSignature):
             out.append(_('măsura de ') + text_masura_timp(el))
-        elif isinstance(el, clef.Clef) and opt.nuante:
+        elif isinstance(el, clef.Clef) and opt.nuante and cu_chei:
             c = CHEI.get(getattr(el, 'sign', None))
             if c:
                 out.append(c)
@@ -258,6 +262,11 @@ def _evenimente_masura(m, opt: Optiuni):
         elif isinstance(el, tempo.TempoText) and opt.nuante:
             out.append(_('tempo ') + el.text)
     return out
+
+
+def chei(m) -> list:
+    """Cheile care apar în măsură, cu numele lor."""
+    return [CHEI[c.sign] for c in m.getElementsByClass(clef.Clef) if getattr(c, 'sign', None) in CHEI]
 
 
 def _aceleasi_note(a, b) -> bool:
@@ -394,6 +403,7 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
     bucati = []
     sfarsit = 0.0
     sep = ' ' if opt.scurt else '\n'
+    flux = 0.0              # până unde s-a ajuns cu notele care nu rămân ținute
     cantate = []            # tot ce s-a spus până acum, ca să știm ce e încă apăsat
     anuntate = []           # ce s-a spus ultima dată la „menții ...”
 
@@ -417,8 +427,19 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
         bucati.append(_('ridici {0}', nume(vechi)))
         return ''
 
+    def asteapta(pana):
+        """Pauzele dintre note, și cele de cât ții alte note: „menții re 4: pauză de pătrime, fa 4”."""
+        nonlocal flux
+        praguri = sorted({round(capat(e), 6) for e in cantate if flux + 1e-6 < capat(e) < pana - 1e-6})
+        for p in praguri + [pana]:
+            if p > flux + 1e-6:
+                titlu = tinute(flux)
+                bucati.append(titlu + descrie_element(note.Rest(quarterLength=p - flux), opt))
+                flux = p
+
     def spune(grup, off, urmatorul):
         """Notele care încep împreună. Cele care rămân apăsate și când vine nota următoare se spun primele."""
+        nonlocal flux
         titlu = tinute(off)
         ramane = [e for e in grup if urmatorul is not None and capat(e) > urmatorul + 1e-6]
         grup = ramane + [e for e in grup if not any(e is x for x in ramane)]
@@ -430,12 +451,15 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
             text = text_e(grup[0])
         elif len({(e[2], e[3]) for e in grup}) == 1:
             # toate încep și se termină împreună: acord
-            ac = chord.Chord([p for e in grup for p in e[1].pitches], quarterLength=grup[0][1].duration.quarterLength)
+            # aceeași notă scrisă în amândouă vocile se spune o singură dată
+            inaltimi = list({p.nameWithOctave: p for e in grup for p in e[1].pitches}.values())
+            ac = (chord.Chord(inaltimi) if len(inaltimi) > 1 else note.Note(inaltimi[0]))
+            ac.duration = m21duration.Duration(grup[0][1].duration.quarterLength)
             # degetele tuturor notelor, de jos în sus; accentul, coroana etc. o singură dată
             for camp in ('articulations', 'expressions'):
                 adunate = []
                 for x in (x for e in grup for x in getattr(e[1], camp)):
-                    if isinstance(x, articulations.Fingering) or not any(type(y) is type(x) for y in adunate):
+                    if isinstance(x, articulations.Fingering) and len(inaltimi) > 1 or not any(type(y) is type(x) for y in adunate):
                         adunate.append(x)
                 setattr(ac, camp, adunate)
             text = _inaintea(''.join(e[5] for e in grup),
@@ -446,7 +470,9 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
         if grup[0][4]:
             text = _inaintea(_('se ține din măsura trecută: '), text, opt)
         bucati.append(titlu + text)
-        cantate.extend(e for e in grup if not e[1].duration.isGrace)
+        if not all(e[1].duration.isGrace for e in grup):
+            cantate.extend(grup)
+            flux = max([off] + [capat(e) for e in grup if not any(e is x for x in ramane)])
 
     k = 0
     while k < len(evenimente):
@@ -454,9 +480,7 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
         grup = [e for e in evenimente[k:] if abs(e[0] - off) < 1e-6]
         k += len(grup)
         urmatorul = evenimente[k][0] if k < len(evenimente) else None
-        if off > sfarsit + 1e-6:
-            tinute(sfarsit)
-            bucati.append(descrie_element(note.Rest(quarterLength=off - sfarsit), opt))
+        asteapta(off)
         if opt.nuante:
             for o, txt in list(dinamici):
                 if o <= off + 1e-6:
@@ -475,11 +499,27 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
         sfarsit = max(sfarsit, max(capat(e) for e in grup))
     lungime = float(m.barDuration.quarterLength) if m.barDuration else sfarsit
     if lungime > sfarsit + 1e-6 and evenimente[-1][3] in (None, _('ținut')):
-        tinute(sfarsit)
-        bucati.append(descrie_element(note.Rest(quarterLength=lungime - sfarsit), opt))
+        asteapta(lungime)
     for _x, txt in dinamici:
         bucati.append(txt)
     return _aranjeaza(bucati, opt)
+
+
+def furculite(m) -> list:
+    """Semnele de crescendo și diminuendo desenate (furculițe) care încep în măsura aceasta: [(offset, text)]."""
+    out, vazute = [], set()
+    for el in m.recurse().notesAndRests:
+        for sp in el.getSpannerSites(dynamics.DynamicWedge):
+            if id(sp) in vazute or sp.getFirst() is not el:
+                continue
+            vazute.add(id(sp))
+            nume = 'crescendo' if isinstance(sp, dynamics.Crescendo) else 'diminuendo'
+            ult = sp.getLast()
+            mu = ult.getContextByClass(stream.Measure) if ult is not None else None
+            if mu is not None and mu.number != m.number:
+                nume = _('{0} până în măsura {1}', nume, mu.number)
+            out.append((float(el.getOffsetInHierarchy(m)), nume))
+    return out
 
 
 def descrie_masura_portativ(m, opt: Optiuni) -> str:
@@ -488,8 +528,7 @@ def descrie_masura_portativ(m, opt: Optiuni) -> str:
     if opt.nuante:
         for d in m.recurse().getElementsByClass(dynamics.Dynamic):
             dinamici.append((d.getOffsetInHierarchy(m), NUANTE.get(d.value, d.value)))
-        for d in m.recurse().getElementsByClass(dynamics.DynamicWedge):
-            pass
+        dinamici.extend(furculite(m))
         for te in m.recurse().getElementsByClass(expressions.TextExpression):
             if te.content and te.content.strip():
                 dinamici.append((te.getOffsetInHierarchy(m), te.content.strip()))
@@ -514,7 +553,17 @@ def descrie_masura_portativ(m, opt: Optiuni) -> str:
     el.sort(key=lambda x: x.getOffsetInHierarchy(m))
     if not el:
         return _('gol')
-    return descrie_voce(el, opt, dinamici)
+    # un gol în fișier (pauza nu e scrisă): se spune ca pauză, altfel nota următoare pare că vine imediat
+    plin, sfarsit = [], 0.0
+    for x in el:
+        off = float(x.getOffsetInHierarchy(m))
+        if off > sfarsit + 1e-6:
+            p = note.Rest(quarterLength=off - sfarsit)
+            p.offset = sfarsit
+            plin.append(p)
+        plin.append(x)
+        sfarsit = max(sfarsit, off + float(x.duration.quarterLength))
+    return descrie_voce(plin, opt, dinamici)
 
 
 def text_barline(m) -> list:
