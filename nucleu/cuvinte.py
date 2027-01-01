@@ -431,7 +431,13 @@ def descrie_o_voce(m, opt: Optiuni, dinamici) -> str:
         elif len({(e[2], e[3]) for e in grup}) == 1:
             # toate încep și se termină împreună: acord
             ac = chord.Chord([p for e in grup for p in e[1].pitches], quarterLength=grup[0][1].duration.quarterLength)
-            ac.articulations = grup[0][1].articulations
+            # degetele tuturor notelor, de jos în sus; accentul, coroana etc. o singură dată
+            for camp in ('articulations', 'expressions'):
+                adunate = []
+                for x in (x for e in grup for x in getattr(e[1], camp)):
+                    if isinstance(x, articulations.Fingering) or not any(type(y) is type(x) for y in adunate):
+                        adunate.append(x)
+                setattr(ac, camp, adunate)
             text = _inaintea(''.join(e[5] for e in grup),
                              descrie_element(ac, opt, durata=grup[0][2], legat=grup[0][3] or (_('ținut') if ramane else None)), opt)
         else:
