@@ -63,6 +63,7 @@ def cu_tempo(bucata, scor, prima, ultima):
 CONTINUARE = 1         # tăria-semn a notelor care doar continuă o notă legată (se scot din MIDI în leaga_notele)
 
 RAMASA = 24            # tăria notelor ținute dinaintea selecției
+TARIE_RAMASA = 2       # semnul lor, până la mai_tare sau expresie
 
 
 def _desface_legaturile(s):
@@ -114,7 +115,7 @@ def leaga_notele(date: bytes) -> bytes:
                     break
             else:
                 # începutul ei e înaintea selecției: nu se lovește din nou, se aude încet, ca sunet rămas (cerut de Răzvan)
-                rez[i] = (t, bytes([e[0], e[1], RAMASA]))
+                rez[i] = (t, bytes([e[0], e[1], TARIE_RAMASA]))
         noi.append([x for i, x in enumerate(rez) if i not in scos])
     return _scrie(fmt, div, noi)
 
@@ -160,19 +161,31 @@ def fa_midi(scor, procent=100) -> str:
     return cale
 
 
-def midi_octeti(scor) -> bytes:
-    """MIDI-ul partiturii la tempoul scris (100%), ca octeți, cu melodia mai tare (mai_tare).
+def midi_octeti(scor, cald=None, rol=None, pedala=None) -> bytes:
+    """MIDI-ul partiturii la tempoul scris (100%), ca octeți. cald: cu expresie și pedală (expresie.py), pentru
+    sunetele programului; fără ele (sintetizatorul Windows) rămâne varianta simplă, tare (mai_tare).
     Se face o singură dată pentru o selecție; la schimbarea tempoului sau a metronomului
     se modifică doar octeții, fără music21."""
     cale = fa_midi(scor, 100)
     try:
         with open(cale, 'rb') as f:
-            return mai_tare(f.read())
+            date = f.read()
     finally:
         try:
             os.remove(cale)
         except OSError:
             pass
+    if cald is None:
+        from . import sunete
+        cald = sunete.exista()
+    if cald:
+        try:
+            from . import expresie
+            return expresie.aplica(date, scor, batai(scor), rol, pedala)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+    return mai_tare(date)
 
 
 def batai(scor):
@@ -334,7 +347,7 @@ def mai_tare(date: bytes) -> bytes:
             rez.append((0, bytes([0xB0 | c, 11, 127])))
         for t, e in _fara_sfarsit(ev):
             if (e[0] & 0xF0) == 0x90 and len(e) == 3 and e[2] > 0:
-                e = bytes([e[0], e[1], min(127, round(e[2] * 1.4))])
+                e = bytes([e[0], e[1], min(127, round((RAMASA if e[2] == TARIE_RAMASA else e[2]) * 1.4))])
             elif (e[0] & 0xF0) == 0xB0 and len(e) == 3 and e[1] in (7, 11):
                 continue                       # volumul rămâne la maxim
             rez.append((t, e))
@@ -347,7 +360,7 @@ NOTA_ACCENT = 76       # Hi Wood Block (prima bătaie din măsură)
 NOTA_BATAIE = 77       # Low Wood Block
 
 
-def cu_metronom(date: bytes, lista_batai, volum: int) -> bytes:
+def cu_metronom(date: bytes, lista_batai, volum: int, canal=127) -> bytes:
     """Adaugă pista metronomului (canalul 10, percuție). volum: 0–200 la sută.
     Sintetizatorul Windows nu poate cânta o lovitură mai tare de tăria maximă (127). De aceea, peste 100 la sută
     metronomul rămâne la maxim, iar notele piesei se cântă mai încet (de 100/volum ori): metronomul se aude mai tare
@@ -362,7 +375,7 @@ def cu_metronom(date: bytes, lista_batai, volum: int) -> bytes:
         piste = [[(t, bytes([e[0], e[1], max(1, int(round(e[2] * f)))]) if len(e) == 3 and (e[0] & 0xF0) == 0x90 and e[2] > 0 else e)
                   for t, e in p] for p in piste]
     scurt = max(1, div // 8)
-    ev = [(0, bytes([0xB9, 7, 127])), (0, bytes([0xB9, 11, 127]))]
+    ev = [(0, bytes([0xB9, 7, canal])), (0, bytes([0xB9, 11, 127]))]
     for poz, prima in lista_batai:
         t = int(round(poz * div))
         ev.append((t, bytes([0x99, NOTA_ACCENT if prima else NOTA_BATAIE, accent if prima else vel])))
@@ -600,3 +613,188 @@ class Redare:
             except OSError:
                 pass
             self._cale = None
+
+
+class RedareFluid(Redare):
+    """Aceeași folosire ca Redare, dar cu sunetele programului (FluidSynth și banca de sunete), nu cu sintetizatorul
+    vechi din Windows, care suna dur (cerut de Răzvan). Dacă FluidSynth nu pornește, cântă ca înainte, prin MCI."""
+    GATA = 3                 # FLUID_PLAYER_DONE
+    METRONOM = 80            # volumul canalului de metronom, potrivit cu pianul mai blând
+
+    def __init__(self):
+        super().__init__()
+        from . import sunete
+        self._s = sunete.SintetizatorFluid()
+        self._s.latenta = 'sigura'
+        self._s.castig = 1.3
+        self._player = None
+        self._tinta = None           # unde s-a cerut să sară și încă n-a ajuns
+        self._vechi = False          # cântă prin MCI
+        self._lacat = threading.RLock()
+
+    def pregateste(self):
+        """Încarcă sunetele din timp (în fundal), ca primul K să nu aștepte."""
+        try:
+            self._s.pregateste(True)
+        except Exception:
+            pass
+
+    # -------- milisecunde <-> tickuri, după harta de tempo --------
+    def _pune_harta(self, date):
+        _f, self._div, piste = _citeste(date)
+        t_ = sorted((t, int.from_bytes(e[3:6], 'big')) for p in piste for t, e in p if len(e) >= 6 and e[0] == 0xFF and e[1] == 0x51)
+        self._harta, ms, ultim, us = [(0, 0.0, 500000)], 0.0, 0, 500000
+        for t, u in t_:
+            ms += (t - ultim) * us / self._div / 1000
+            ultim, us = t, u
+            self._harta.append((t, ms, us))
+        self._tick_final = max((t for p in piste for t, _e in p), default=0)
+
+    def _ms(self, tick):
+        t, ms, us = next(x for x in reversed(self._harta) if x[0] <= max(0, tick))
+        return ms + (max(0, tick) - t) * us / self._div / 1000
+
+    def _tick(self, ms):
+        t, m, us = next(x for x in reversed(self._harta) if x[1] <= max(0, ms))
+        return min(self._tick_final, int(t + (max(0, ms) - m) * 1000 * self._div / us))
+
+    def _unde(self):
+        """Tickul la care e redarea acum."""
+        acum = self._s._f.fluid_player_get_current_tick(self._player)
+        if self._tinta is not None:
+            if self.stare == 'canta' and self._tinta <= acum <= self._tinta + self._div * 2:
+                self._tinta = None
+            else:
+                return self._tinta
+        return min(acum, self._tick_final)
+
+    def _sari_la(self, tick):
+        for _i in range(50):                     # o săritură cerută chiar înainte poate fi încă în lucru
+            if self._s._f.fluid_player_seek(self._player, tick) == 0:
+                self._tinta = tick
+                return
+            time.sleep(0.005)
+
+    def _taci(self):
+        for c in range(16):
+            self._s._f.fluid_synth_cc(self._s._synth, c, 64, 0)
+            self._s._f.fluid_synth_all_notes_off(self._s._synth, c)
+
+    def pozitie(self):
+        if self._vechi:
+            return super().pozitie()
+        with self._lacat:
+            return int(self._ms(self._unde())) if self.stare != 'oprit' and self._player else 0
+
+    def canta(self, cale_midi, de_la_ms=0, in_pauza=False):
+        self.opreste()
+        try:
+            self._s.pregateste(True)
+        except Exception:
+            self._vechi = True
+            return super().canta(cale_midi, de_la_ms, in_pauza)
+        self._vechi = False
+        with open(cale_midi, 'rb') as fh:
+            date = fh.read()
+        try:
+            os.remove(cale_midi)
+        except OSError:
+            pass
+        import ctypes
+        with self._lacat:
+            self._pune_harta(date)
+            f = self._s._f
+            self._player = f.new_fluid_player(self._s._synth)
+            self._octeti = ctypes.create_string_buffer(date, len(date))
+            if f.fluid_player_add_mem(self._player, self._octeti, len(date)) != 0:
+                raise RuntimeError('MIDI')
+            self._tinta = None
+            if de_la_ms > 0:
+                self._sari_la(self._tick(de_la_ms))
+            self.stare = 'pauza' if in_pauza else 'canta'
+            if not in_pauza:
+                f.fluid_player_play(self._player)
+            self._gen += 1
+            gen = self._gen
+        self._fir = threading.Thread(target=self._urmareste, args=(gen,), daemon=True)
+        self._fir.start()
+
+    def _la_capat(self):
+        # după un salt, FluidSynth nu mai anunță singur sfârșitul: ne uităm și la poziție
+        return self.stare == 'canta' and (self._unde() >= self._tick_final
+                                          or self._tinta is None and self._s._f.fluid_player_get_status(self._player) == self.GATA)
+
+    def _urmareste(self, gen):
+        if self._vechi:
+            return super()._urmareste(gen)
+        while True:
+            time.sleep(0.1)
+            with self._lacat:
+                if gen != self._gen or self.stare == 'oprit':
+                    return
+                if not self._la_capat():
+                    continue
+                if self.bucla:
+                    self._sari_la(0)
+                    self._s._f.fluid_player_play(self._player)
+                    continue
+                self.opreste()
+            if self.la_sfarsit:
+                self.la_sfarsit()
+            return
+
+    def terminat(self):
+        if self._vechi:
+            return super().terminat()
+        with self._lacat:
+            if self.stare == 'oprit' or not self._player:
+                return True
+            return self._la_capat() and not self.bucla
+
+    def sari(self, ms):
+        if self._vechi:
+            return super().sari(ms)
+        with self._lacat:
+            if self.stare != 'oprit' and self._player:
+                self._taci()
+                self._sari_la(self._tick(ms))
+
+    def pauza_continua(self):
+        if self._vechi:
+            return super().pauza_continua()
+        with self._lacat:
+            if self.stare == 'canta':
+                tick = self._unde()
+                self._s._f.fluid_player_stop(self._player)
+                self.stare = 'pauza'
+                self._tinta = tick
+                self._taci()
+            elif self.stare == 'pauza':
+                self._s._f.fluid_player_play(self._player)
+                self.stare = 'canta'
+            return self.stare
+
+    def opreste(self):
+        if self._vechi:
+            super().opreste()
+            self._vechi = False
+            return
+        with self._lacat:
+            self._gen += 1
+            self.stare = 'oprit'
+            if self._player:
+                self._s._f.fluid_player_stop(self._player)
+                self._s._f.delete_fluid_player(self._player)
+                self._player = None
+                self._taci()
+            self._tinta = None
+
+    def inchide(self):
+        self.opreste()
+        self._s.inchide()
+
+
+def redare_potrivita():
+    """Redarea cu sunetele programului, dacă sunt instalate; altfel cea veche, prin Windows."""
+    from . import sunete
+    return RedareFluid() if sunete.exista() else Redare()

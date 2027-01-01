@@ -158,6 +158,7 @@ def catalog():
 
 # ---------------- FluidSynth ----------------
 # întârzierea sunetului: (mărimea unei bucăți, câte bucăți); mai mic = mai repede, dar placa de sunet poate pârâi
+DRIVERE = (b'wasapi', b'dsound', b'waveout')
 LATENTE = {'mica': (128, 3), 'normala': (256, 3), 'sigura': (512, 3)}
 
 
@@ -199,6 +200,13 @@ def _id_iesire_implicita():
     return rez
 
 
+def sala(f, s):
+    """Ecoul: o cameră cu pian, nu o sală mare; fără efectul de cor."""
+    for cheie, v in ((b'synth.reverb.room-size', 0.55), (b'synth.reverb.damp', 0.4), (b'synth.reverb.width', 0.8),
+                     (b'synth.reverb.level', 0.6)):
+        f.fluid_settings_setnum(s, cheie, v)
+
+
 class SintetizatorFluid:
     """Aceeași folosire ca claviatura.Sintetizator, dar cu FluidSynth și banca de sunete.
     Rămâne deschis cât merge programul (nu ocupă sintetizatorul MIDI al Windows, deci redarea piesei merge în paralel).
@@ -213,6 +221,7 @@ class SintetizatorFluid:
         self._sfid = -1
         self._lacat = threading.RLock()
         self.latenta = 'normala'
+        self.castig = 0.7
         self._iesire = None
         self._paznic = False
 
@@ -234,6 +243,10 @@ class SintetizatorFluid:
                                 ('fluid_synth_noteon', ci, [vp, ci, ci, ci]), ('fluid_synth_noteoff', ci, [vp, ci, ci]),
                                 ('fluid_synth_cc', ci, [vp, ci, ci, ci]), ('fluid_synth_all_notes_off', ci, [vp, ci]),
                                 ('fluid_synth_pitch_bend', ci, [vp, ci, ci]),
+                                ('new_fluid_player', vp, [vp]), ('delete_fluid_player', None, [vp]),
+                                ('fluid_player_add_mem', ci, [vp, vp, ctypes.c_size_t]), ('fluid_player_play', ci, [vp]),
+                                ('fluid_player_stop', ci, [vp]), ('fluid_player_seek', ci, [vp, ci]),
+                                ('fluid_player_get_status', ci, [vp]), ('fluid_player_get_current_tick', ci, [vp]),
                                 ('new_fluid_audio_driver', vp, [vp, vp]), ('delete_fluid_audio_driver', None, [vp])):
             fn = getattr(f, nume)
             fn.restype = res
@@ -252,7 +265,8 @@ class SintetizatorFluid:
         if self._synth is None:
             f = self._incarca_dll()
             s = f.new_fluid_settings()
-            f.fluid_settings_setnum(s, b'synth.gain', 0.7)
+            f.fluid_settings_setnum(s, b'synth.gain', self.castig)
+            sala(f, s)
             f.fluid_settings_setint(s, b'synth.polyphony', 256)
             synth = f.new_fluid_synth(s)
             sfid = f.fluid_synth_sfload(synth, os.path.join(folder_sunete(), SF2).encode('mbcs' if os.name == 'nt' else 'utf-8'), 1)
@@ -270,7 +284,7 @@ class SintetizatorFluid:
         marime, bucati = LATENTE.get(self.latenta, LATENTE['normala'])
         f.fluid_settings_setint(s, b'audio.period-size', marime)
         f.fluid_settings_setint(s, b'audio.periods', bucati)
-        for drv in (b'wasapi', b'dsound', b'waveout'):
+        for drv in DRIVERE:
             f.fluid_settings_setstr(s, b'audio.driver', drv)
             self._driver = f.new_fluid_audio_driver(s, self._synth)
             if self._driver:

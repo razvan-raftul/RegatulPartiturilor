@@ -807,4 +807,5 @@ T = {
     'ridici {0}': {'en': 'release {0}', 'fr': 'relâche {0}', 'de': '{0} loslassen', 'es': 'suelta {0}', 'it': 'rilascia {0}'},
     ' și ': {'en': ' and ', 'fr': ' et ', 'de': ' und ', 'es': ' y ', 'it': ' e '},
     '{0} până în măsura {1}': {'en': '{0} until measure {1}', 'fr': "{0} jusqu'à la mesure {1}", 'de': '{0} bis Takt {1}', 'es': '{0} hasta el compás {1}', 'it': '{0} fino alla battuta {1}'},
+    'Pedală la redarea partiturilor': {'en': 'Sustain pedal when playing scores', 'fr': 'Pédale pendant la lecture des partitions', 'de': 'Haltepedal beim Abspielen der Partituren', 'es': 'Pedal al reproducir las partituras', 'it': 'Pedale durante la riproduzione degli spartiti'},
 }

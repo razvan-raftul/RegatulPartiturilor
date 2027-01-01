@@ -67,6 +67,7 @@ def randeaza(date: bytes, progres=None, cale_dll=None, cale_sf2=None, oprit=None
     s = f.new_fluid_settings()
     f.fluid_settings_setnum(s, b'synth.sample-rate', float(RATA))
     f.fluid_settings_setnum(s, b'synth.gain', 0.7)
+    sunete.sala(f, s)
     f.fluid_settings_setint(s, b'synth.polyphony', 256)
     f.fluid_settings_setstr(s, b'player.timing-source', b'sample')
     f.fluid_settings_setint(s, b'synth.lock-memory', 0)

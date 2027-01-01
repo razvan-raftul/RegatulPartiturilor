@@ -24,7 +24,7 @@ import wx.lib.scrolledpanel as scrolled  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nucleu import limba  # noqa: E402
 from nucleu.limba import _  # noqa: E402
-from nucleu import VERSIUNE, actualizare, auz, auz_absolut, desen, fisiere_audio, inregistrare, midi_in, braille, captura, claviatura, cuprins, cuvinte, partitura, recunoastere, redare, scriere, sunet_iesire, sunet_pornire, sunete, voce  # noqa: E402
+from nucleu import VERSIUNE, actualizare, auz, auz_absolut, desen, fisiere_audio, inregistrare, midi_in, braille, captura, claviatura, cuprins, cuvinte, expresie, partitura, recunoastere, redare, scriere, sunet_iesire, sunet_pornire, sunete, voce  # noqa: E402
 
 NUME = 'Music Box'
 INDEMN = _('Nicio partitură deschisă. Deschide o partitură cu Control O.')
@@ -161,7 +161,8 @@ class Fereastra(wx.Frame):
         recunoastere.SETARI['audiveris'] = self.setari.get('audiveris', '')
         recunoastere.SETARI['musescore'] = self.setari.get('musescore', '')
         recunoastere.SETARI['homr'] = self.setari.get('homr', '')
-        self.redare = redare.Redare()
+        expresie.PEDALA = bool(self.setari.get('pedala', True))
+        self.redare = redare.redare_potrivita()
         self.metro = MetronomSingur(self)
         self.redare.la_sfarsit = lambda: wx.CallAfter(self.SetStatusText, _('Redarea s-a terminat.'))
         self.procent = float(self.setari.get('tempo', 100))
@@ -391,6 +392,9 @@ class Fereastra(wx.Frame):
         ss.Add(wx.StaticText(ps, label=_('Volumul metronomului, în procente (0 – 100)')), 0, wx.LEFT | wx.TOP, 6)
         self.s_volum = wx.SpinCtrl(ps, min=0, max=VOLUM_METRONOM_MAX, initial=60, name=_('Volumul metronomului, în procente'))
         ss.Add(self.s_volum, 0, wx.ALL, 6)
+        self.s_pedala = wx.CheckBox(ps, label=_('Pedală la redarea partiturilor'))
+        self.s_pedala.SetValue(bool(self.setari.get('pedala', True)))
+        ss.Add(self.s_pedala, 0, wx.ALL, 6)
         ss.Add(wx.StaticText(ps, label=_('Instrumentul claviaturii')), 0, wx.LEFT | wx.TOP, 6)
         # arbore: categoriile sunt „foldere”; spațiu le deschide și le închide, spațiu sau Enter pe un instrument îl alege
         self.s_instrument, self._noduri_instr = self._arbore_instrumente(ps, _('Instrumentul claviaturii'))
@@ -419,6 +423,7 @@ class Fereastra(wx.Frame):
         self.s_limba.Bind(wx.EVT_CHOICE, self._schimba_limba)
         self.s_midi.Bind(wx.EVT_CHOICE, lambda e: self._alege_midi())
         self.s_latenta.Bind(wx.EVT_CHOICE, lambda e: self._alege_latenta())
+        self.s_pedala.Bind(wx.EVT_CHECKBOX, lambda e: self._alege_pedala())
         self._umple_midi()
         self.s_sunet.Bind(wx.EVT_CHECKBOX, self._sunet_pornire_schimbat)
         self.s_sunet_iesire.Bind(wx.EVT_CHECKBOX, self._sunet_iesire_schimbat)
@@ -663,6 +668,8 @@ class Fereastra(wx.Frame):
         self.SetStatusText(_('Deschisă: {0}. {1} măsuri.', P.titlu, len(P.numere)))
         self.p_player.reimprospateaza()
         self.p_player.pregateste()
+        if hasattr(self.redare, 'pregateste'):
+            threading.Thread(target=self.redare.pregateste, daemon=True).start()
         self._la_lista()
         if fis_brf:
             self.mesaj(_('Gata. Fișierul Braille e salvat în Documente, în folderul Music Box, la {0}, cu numele {1}.\n\n', os.path.basename(os.path.dirname(fis_brf)), os.path.basename(fis_brf)) +
@@ -905,7 +912,7 @@ class Fereastra(wx.Frame):
         date = self._midi_cache[1]
         metronom = self.volum_metronom if self.metronom else 0
         if metronom:
-            date = redare.cu_metronom(date, self._midi_cache[2], metronom)
+            date = redare.cu_metronom(date, self._midi_cache[2], metronom, getattr(self.redare, 'METRONOM', 127))
         date = redare.schimba_tempo_midi(date, self.procent)
         self.redare.bucla = self.m_bucla.IsChecked()
         self.redare.canta(redare.scrie_temporar(date), de_la_ms, in_pauza)
@@ -918,9 +925,9 @@ class Fereastra(wx.Frame):
         except Exception:
             self._harta = []
 
-    def _midi_pentru(self, sel):
+    def _midi_pentru(self, sel, rol=None):
         """(MIDI la 100%, bătăile, măsurile) pentru selecție, făcute o singură dată."""
-        if self._midi_cache[0] != sel:
+        if self._midi_cache[0] != (sel, rol):
             _x, prima, ultima, port = sel
             bucata = self.P.extrage(prima, ultima, list(port))
             if (prima, ultima) != (self.P.numere[0], self.P.numere[-1]):
@@ -940,7 +947,7 @@ class Fereastra(wx.Frame):
             except Exception:
                 traceback.print_exc()
                 masuri = []
-            self._midi_cache = (sel, redare.midi_octeti(bucata), batai, masuri)
+            self._midi_cache = ((sel, rol), redare.midi_octeti(bucata, rol=rol), batai, masuri)
         return self._midi_cache[1:]
 
     def _portative_alese(self):
@@ -1225,6 +1232,15 @@ class Fereastra(wx.Frame):
             voce.spune(_('Fără clapă MIDI.'), intrerupe=True)
         elif self.midi.deschisa():
             voce.spune(_('Clapa MIDI: {0}.', self.midi.nume), intrerupe=True)
+
+    def _alege_pedala(self):
+        """Pedala pornită sau oprită: se aude de la următorul K; înregistrarea din Player se face din nou."""
+        expresie.PEDALA = self.setari['pedala'] = self.s_pedala.GetValue()
+        scrie_setari(self.setari)
+        self._midi_cache = (None, None, None, [])
+        self._sel_k = None
+        if self.P:
+            self.p_player.pregateste()
 
     def _alege_latenta(self):
         lat = self._latente[max(0, self.s_latenta.GetSelection())]
@@ -1627,10 +1643,11 @@ class Fereastra(wx.Frame):
             self.player_audio.pauza_continua()
         if self.p_fisiere.melodie.stare == 'canta':
             self.p_fisiere.melodie.pauza_continua()
-        date = redare.cu_program(redare.midi_octeti(bucata), self._w_instrument)
+        # pedala doar la piane și clavecine (programele 0-7)
+        date = redare.cu_program(redare.midi_octeti(bucata, pedala=None if self._w_instrument[1] < 8 else False), self._w_instrument)
         metronom = self.volum_metronom if self.metronom else 0
         if metronom:
-            date = redare.cu_metronom(date, redare.batai(bucata), metronom)
+            date = redare.cu_metronom(date, redare.batai(bucata), metronom, getattr(self.redare, 'METRONOM', 127))
         date = redare.schimba_tempo_midi(date, self.procent)
         self.sint.elibereaza()
         self._redat = None
@@ -3260,6 +3277,8 @@ class Fereastra(wx.Frame):
         self.p_fisiere.melodie.opreste()
         self.metro.opreste()
         self.midi.inchide()
+        if hasattr(self.redare, 'inchide'):
+            self.redare.inchide()
         self.sint.inchide()
         if getattr(self, '_ciorna_amanata', None):
             self._ciorna_amanata.Stop()
@@ -3505,7 +3524,8 @@ class PaginaPlayer(wx.Panel):
             pe_maini = []
             if len(cheie[3]) > 1:
                 for i in cheie[3]:
-                    pe_maini.append(self.f._midi_pentru((cheie[0], cheie[1], cheie[2], (i,)))[0])
+                    pe_maini.append(self.f._midi_pentru((cheie[0], cheie[1], cheie[2], (i,)),
+                                                         'melodie' if i == cheie[3][0] else 'acompaniament')[0])
                 self.f._midi_pentru(cheie)            # cache-ul rămâne la piesa întreagă
         except Exception as ex:
             traceback.print_exc()
@@ -4330,6 +4350,36 @@ def autotest(fisier, iesire):
         # regulile de braille din manual: titlu fără etichete englezești, bara finală
         tb = braille.la_brf(braille.din_scor(P.scor))
         rez.append('BRAILLE REGULI bara finala=' + str(tb.rstrip().endswith('<K')) + ' fara Composer=' + str('COMPOSER' not in tb))
+        # redarea cu sunetele programului: pornește, pune pauză, sare și se termină (sunetul merge într-un fișier, nu în boxe)
+        try:
+            if sunete.exista():
+                _vechi_drv, _cwd = sunete.DRIVERE, os.getcwd()
+                sunete.DRIVERE = (b'file',)
+                os.chdir(tempfile.gettempdir())
+                try:
+                    _r, _gata = redare.RedareFluid(), []
+                    _r.la_sfarsit = lambda: _gata.append(1)
+                    _d = redare.midi_octeti(P.extrage(P.numere[0], P.numere[0], [0, 1]))
+                    _r.canta(redare.scrie_temporar(_d))
+                    time.sleep(0.6)
+                    _p1 = _r.pozitie()
+                    _r.pauza_continua()
+                    _p2 = _r.pozitie()
+                    time.sleep(0.3)
+                    _p3 = _r.pozitie()
+                    _r.pauza_continua()
+                    _r.sari(max(0, int(_r._ms(_r._tick_final)) - 300))
+                    time.sleep(1.5)
+                    rez.append(f'REDARE CALDA {"OK" if 200 < _p1 < 900 and _p2 == _p3 and _gata and not _r._vechi else "GRESIT"} '
+                               f'{_p1} {_p2} {_p3} sfarsit {len(_gata)} veche {_r._vechi}')
+                    _r.inchide()
+                finally:
+                    sunete.DRIVERE = _vechi_drv
+                    os.chdir(_cwd)
+            else:
+                rez.append('REDARE CALDA fara sunete')
+        except Exception as ex:
+            rez.append(f'REDARE CALDA eroare: {ex!r}')
         # două voci cu note legate: pornesc împreună și țin cât trebuie (music21 le încurca la sunet)
         try:
             from music21 import note as _mn, stream as _ms, tie as _mt
